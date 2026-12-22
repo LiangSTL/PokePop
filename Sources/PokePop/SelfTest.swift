@@ -194,6 +194,8 @@ import PetCore
         several.apply(base.merging(["hook_event_name": "UserPromptSubmit", "prompt": prompt]) { $1 })
         several.apply(base.merging(["hook_event_name": end, "tool_name": "Bash", "tool_input": ["command": "npm test"]]) { $1 })
     }
+    several.report(.muse, .working, task: "Plan a weekend in Kyoto")
+    several.report(.grokbot, .done, task: "Summarize this week's AI news")
     // A ScrollView draws nothing off screen, so the rows are laid out here as the list shows them.
     write(Card(width: 284, speaker: "Lv. \(m.level)") {
               VStack(alignment: .leading, spacing: 8) {

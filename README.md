@@ -1,6 +1,8 @@
 # PokéPop
 
-**Your agents work. Your Pokémon evolves.**
+**One Pokémon. All your agents.**
+
+Watch your agents work and your Pokémon grow. Free & open source.
 
 <a href="https://x.com/liang_song_"><img src="https://img.shields.io/badge/Made_by_Liang-%40liang__song__-17452e?logo=x&logoColor=white&labelColor=000000" alt="Made by Liang, @liang_song_ on X"></a>
 
@@ -9,14 +11,6 @@ Choose your Pokémon from almost a thousand, and it lives on your Mac desktop, k
 <a href="docs/demo.mp4"><img src="docs/demo.gif" width="100%" alt="An egg hatches into Pichu on a Mac desktop. Pichu acts out a Claude Code task, shows a permission request that is allowed with one click, lists sessions from Claude Code, Codex and Cursor, celebrates when they finish, and asks before evolving into Pikachu."></a>
 
 <sub>Demo with made-up agent events. Growth that takes weeks is sped up to seconds. <a href="docs/demo.mp4">Watch it with sound</a>.</sub>
-
-## Choose your Pokémon
-
-<img src="docs/choose.png" width="520" alt="Twelve of the Pokémon you can choose: Pikachu, Bulbasaur, Charmander, Squirtle, Eevee, Gengar, Snorlax, Treecko, Gardevoir, Lucario, Mimikyu and Sprigatito.">
-
-988 Pokémon from every region, with more than 3,000 forms and shinies. Tell your agent a name, in any language, or what it should be like ("something small and fiery", "a sleepy one that's huge"), and it finds a few that fit: it knows every Pokémon's types, colour, shape, size and Pokédex category. Your choice starts as an egg on your desktop.
-
-Every Pokémon you raise keeps its own level, so you can change your mind any time: right-click and pick **Hatch a New Pokémon…** to search by name, type, colour or Pokédex number, and **My Pokémon** brings any of them back.
 
 ## Get it
 
@@ -31,6 +25,32 @@ curl -fsSL https://github.com/LiangSTL/PokePop/raw/main/install.sh | sh
 ```
 
 It runs on macOS 14 or later and connects every supported agent it finds. Codex asks you to trust new hooks once, and the installer takes you there. See [install options](#install-options) for more.
+
+## Choose your Pokémon
+
+<img src="docs/choose.png" width="520" alt="Twelve of the Pokémon you can choose: Pikachu, Bulbasaur, Charmander, Squirtle, Eevee, Gengar, Snorlax, Treecko, Gardevoir, Lucario, Mimikyu and Sprigatito.">
+
+<sub>Artwork from <a href="https://github.com/PMDCollab/SpriteCollab">SpriteCollab</a>, credited <a href="#artwork-and-license">below</a>.</sub>
+
+988 Pokémon from every region, with more than 3,000 forms and shinies. Tell your agent a name, in any language, or what it should be like ("something small and fiery", "a sleepy one that's huge"), and it finds a few that fit: it knows every Pokémon's types, colour, shape, size and Pokédex category.
+
+Every Pokémon you raise keeps its own level, so you can change your mind any time: right-click and pick **Hatch a New Pokémon…** to search by name, type, colour or Pokédex number, and **My Pokémon** brings any of them back.
+
+## Start with an egg
+
+Every adventure starts with an egg. The Pokémon you choose appears on your desktop as an egg, and hatches ten minutes later, once your agents have finished a little real work. From then on, every finished task, every minute of work and every request you answer earns experience. Your Pokémon levels up alongside your projects, and when it is ready to evolve, it asks first. Say **Evolve**, or **Not now** and it asks again at the next level.
+
+Some lines branch and let you choose, like Eevee's. Some never evolve, like Tauros. Only work your agents really do counts, up to a daily limit for each Pokémon, so there is no clicking your way to Charizard: it is at least 18 days of real work away.
+
+The numbers are in [Growing up](#growing-up).
+
+## One companion. All your agents.
+
+<img src="docs/sessions.png" width="440" alt="A level 10 session list: portfolio-site in Cursor needs approval, trail-notes in Claude Code stopped on an error, Muse is planning a weekend in Kyoto, recipe-box in Codex is running a command, and Grok Bot and weather-app have finished, each with its task.">
+
+One Pokémon looks after every session. Click it to see them all: which agent, which project, what you asked for, and whether it is working, waiting on you, stopped on an error or finished. Whatever needs you sits at the top, and idle sessions fold into one line.
+
+Apart from answering requests, you reply to your agents where you always do. PokéPop just makes sure you know when to.
 
 ## See your agents come to life
 
@@ -60,24 +80,6 @@ PokéPop never answers for you. Nothing runs until you click, and if PokéPop is
 - **Claude Code and Codex**: the requests they would have asked you anyway come to your Pokémon.
 - **Cursor**: while PokéPop is running, every shell command and MCP tool call waits for your answer on your Pokémon.
 - **Questions**: when an agent asks you something, your Pokémon lets you know. You answer it in the agent.
-
-## One companion. All your agents.
-
-<img src="docs/sessions.png" width="440" alt="Pikachu's session list at level 10: portfolio-site in Cursor needs approval, recipe-box in Codex is running a command, weather-app in Claude Code is finished, each with the task it was given.">
-
-One Pokémon looks after every session. Click it to see them all: which agent, which project, what you asked for, and whether it is working, waiting on you, stopped on an error or finished. Whatever needs you sits at the top, and idle sessions fold into one line.
-
-Apart from answering requests, you reply to your agents where you always do. PokéPop just makes sure you know when to.
-
-## Grow as you build
-
-Every adventure starts with an egg.
-
-Tell your agent which Pokémon you want, by name or by what it should be like, and its egg appears. It hatches ten minutes later, once your agents have finished a little real work. From then on, every finished task, every minute of work and every request you answer earns experience. Your Pokémon levels up alongside your projects, and when it is ready to evolve, it asks first. Say **Evolve**, or **Not now** and it asks again at the next level.
-
-Some lines branch and let you choose, like Eevee's. Some never evolve, like Tauros. Only work your agents really do counts, up to a daily limit for each Pokémon, so there is no clicking your way to Charizard: it is at least 18 days of real work away.
-
-The numbers are in [Growing up](#growing-up).
 
 ## Make it yours
 
