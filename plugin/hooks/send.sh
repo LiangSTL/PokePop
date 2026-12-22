@@ -10,7 +10,9 @@ if [ ! -d "$home" ] && [ -d "$HOME/.agentpet" ]; then home="$HOME/.agentpet"; fi
 sock="${POKEPOP_SOCKET:-${AGENTPET_SOCKET:-$home/pet.sock}}"
 answer=""
 if [ -S "$sock" ]; then
-  answer=$(curl -s --max-time "${1:-1}" --unix-socket "$sock" -H 'Expect:' -H 'Content-Type: application/json' --data-binary @- http://pet/event 2>/dev/null || true)
+  # The Claude app names each of its sessions local_..., and opens one from that name.
+  answer=$(curl -s --max-time "${1:-1}" --unix-socket "$sock" -H 'Expect:' -H 'Content-Type: application/json' \
+    -H "X-Host-Session: ${CLAUDE_CODE_HOST_SESSION_ID:-}" --data-binary @- http://pet/event 2>/dev/null || true)
 fi
 if [ -n "$answer" ]; then printf '%s' "$answer"; elif [ "${2:-}" = json ]; then printf '{}'; fi
 exit 0

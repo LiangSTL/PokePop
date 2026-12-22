@@ -59,6 +59,11 @@ public struct Session: Identifiable, Equatable {
     public var app: AgentApp = .claude
     /// What the person last asked for, in one line, so the list says what was done.
     public var task: String?
+    /// The Claude app's own name for this session (local_...), which opens that conversation.
+    public var hostID: String?
+    /// The turn ended with a question for the person in the Claude app's next-step box.
+    var asked = false
+    public static let hostKey = "pokepop_host_session"
 }
 
 /// Folds the hook events of every session into the state of one pet.
@@ -97,6 +102,7 @@ public struct PetState {
         // The chat's own name, when the agent has one, says more than the folder it runs in.
         if let title = e["session_title"] as? String, !title.isEmpty { s.project = title }
         if let app = (e[AgentApp.key] as? String).flatMap(AgentApp.init) { s.app = app }
+        if let host = e[Session.hostKey] as? String, host.range(of: #"^local_[A-Za-z0-9-]{1,64}$"#, options: .regularExpression) != nil { s.hostID = host }
         else if e["cursor_version"] != nil { s.app = .cursor } // so the answer is in a form Cursor reads
         s.lastEventAt = now
         let before = s.status
@@ -108,8 +114,14 @@ public struct PetState {
         case "UserPromptSubmit":
             if let p = e["prompt"] as? String, let t = Self.title(p) { s.task = t }
             s.turnActive = true
+            s.asked = false
             s.status = .working(.thinking)
         case "PreToolUse":
+            // The Claude app's next-step box: with a question in it, the app shows the session as waiting for you.
+            if tool.hasSuffix("ccd_turn__wrap_up") {
+                let ask = (e["tool_input"] as? [String: Any])?["ask"] as? String
+                s.asked = !(ask ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
             // A background helper may outlive the turn; it must not wake a finished session.
             if s.turnActive || agent == nil {
                 s.turnActive = true
@@ -139,7 +151,7 @@ public struct PetState {
         case "Stop":
             s.turnActive = false
             // A turn that ends by asking the person something is waiting on them, not finished.
-            s.status = Self.asks(e["last_assistant_message"] as? String) ? .question : .done
+            s.status = s.asked ? .question : .done
         case "StopFailure": s.turnActive = false; s.status = .failed
         case "Interrupt": s.turnActive = false; s.status = .idle; s.helpers = []
         default: break
@@ -202,22 +214,6 @@ public struct PetState {
         let turnActive = sessions[sid]?.turnActive == true
         sessions[sid]?.status = stillAsking ? .question : turnActive ? .working(.thinking) : .idle
         sessions[sid]?.changedAt = now
-    }
-
-    /// Whether a reply ends by asking the person something: a question mark in its last few lines, outside code.
-    /// Only the end counts, so a question answered earlier in the reply does not.
-    public static func asks(_ reply: String?) -> Bool {
-        guard let reply else { return false }
-        var inCode = false
-        let lines = reply.split(separator: "\n", omittingEmptySubsequences: false).compactMap { line -> Substring? in
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { inCode.toggle(); return nil }
-            return inCode ? nil : line
-        }
-        let tail = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.suffix(4)
-        return tail.contains { line in
-            line.replacingOccurrences(of: #"`[^`]*`|https?://\S+"#, with: "", options: .regularExpression)
-                .contains { $0 == "?" || $0 == "？" }
-        }
     }
 
     /// The person has looked: finished and failed sessions go quiet.
@@ -349,6 +345,7 @@ public struct PetState {
     /// Spells out invisible characters, which could make a command look like a different one.
     /// The first line that says something, on one line and short enough for the list.
     static func title(_ prompt: String) -> String? {
+        let prompt = prompt.replacingOccurrences(of: #"(?s)<!--.*?-->"#, with: "", options: .regularExpression)
         guard let line = prompt.split(whereSeparator: \.isNewline).map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { !$0.isEmpty }) else { return nil }
         // Turns an agent starts itself, such as <task-notification>, are not something the person asked for.
         if line.range(of: #"^<[a-z][a-z0-9_-]*>"#, options: .regularExpression) != nil { return nil }

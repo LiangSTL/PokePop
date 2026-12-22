@@ -200,20 +200,25 @@ final class PetStateTests: XCTestCase {
 
     func testATurnThatEndsWithAQuestionWaitsForAnAnswer() {
         var s = PetState()
-        let base: [String: Any] = ["session_id": "q", "cwd": "/w/garden-planner"]
-        s.apply(base.merging(["hook_event_name": "UserPromptSubmit", "prompt": "plan it"]) { $1 })
-        s.apply(base.merging(["hook_event_name": "Stop", "last_assistant_message": "Two options.\n\nShould I start the big machine?\n\n- Yes: done by morning.\n- No: about ten days."]) { $1 })
+        let base: [String: Any] = ["session_id": "q", "cwd": "/w/garden-planner", Session.hostKey: "local_1234-abcd"]
+        s.apply(base.merging(["hook_event_name": "UserPromptSubmit", "prompt": "<!-- reply 3 -->\nplan the beds"]) { $1 })
+        XCTAssertEqual(s.sessions["q"]?.task, "plan the beds")
+        XCTAssertEqual(s.sessions["q"]?.hostID, "local_1234-abcd")
+        s.apply(base.merging(["hook_event_name": "PreToolUse", "tool_name": "mcp__ccd_turn__wrap_up",
+                              "tool_input": ["recap": "Two layouts drawn.", "ask": "Which layout?"]]) { $1 })
+        s.apply(base.merging(["hook_event_name": "Stop"]) { $1 })
         XCTAssertEqual(s.sessions["q"]?.status, .question)
-        s.apply(base.merging(["hook_event_name": "UserPromptSubmit", "prompt": "no"]) { $1 })
-        s.apply(base.merging(["hook_event_name": "Stop", "last_assistant_message": "Done. The beds are planned."]) { $1 })
+        // A question mark alone is not a question for the person, and a new turn starts fresh.
+        s.apply(base.merging(["hook_event_name": "UserPromptSubmit", "prompt": "the first"]) { $1 })
+        s.apply(base.merging(["hook_event_name": "PreToolUse", "tool_name": "mcp__ccd_turn__wrap_up",
+                              "tool_input": ["recap": "Planted. Why tulips? They were on sale."]]) { $1 })
+        s.apply(base.merging(["hook_event_name": "Stop", "last_assistant_message": "Want more?"]) { $1 })
         XCTAssertEqual(s.sessions["q"]?.status, .done)
     }
 
-    func testOnlyTheEndOfAReplyCountsAsAQuestion() {
-        XCTAssertTrue(PetState.asks("好，就差一点：**机器开不开？** 你回一句就行。"))
-        XCTAssertFalse(PetState.asks("Why did it fail? The path was wrong.\n\nFixed it.\n\nTests pass.\n\nAll set.\n\nNothing left."))
-        XCTAssertFalse(PetState.asks("Done:\n```\nif x? { }\n```"))
-        XCTAssertFalse(PetState.asks("See https://example.com/?q=1"))
-        XCTAssertFalse(PetState.asks(nil))
+    func testOnlyTheClaudeAppsOwnSessionNamesAreKept() {
+        var s = PetState()
+        s.apply(["session_id": "x", "cwd": "/w", "hook_event_name": "Stop", Session.hostKey: "claude://evil"])
+        XCTAssertNil(s.sessions["x"]?.hostID)
     }
 }

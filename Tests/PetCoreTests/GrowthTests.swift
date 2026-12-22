@@ -166,4 +166,14 @@ final class GrowthTests: XCTestCase {
         env["body"] = Data(body.utf8).base64EncodedString()
         XCTAssertNil(Seal.open(try JSONSerialization.data(withJSONObject: env), key: key))
     }
+
+    func testADailyCountLargerThanTheLinesPointsIsCorrected() throws {
+        let saved = Data(#"{"points":{"egg":0,"old":300},"day":"2026-12-22","earnedToday":{"egg":300,"old":300},"lastSeen":0,"greeted":""}"#.utf8)
+        let g = try JSONDecoder().decode(Growth.self, from: saved)
+        let noon = ISO8601DateFormatter().date(from: "2026-12-22T12:00:00Z")!
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(g.earned("egg", on: noon, calendar: utc), 0)
+        XCTAssertEqual(g.earned("old", on: noon, calendar: utc), 300)
+        XCTAssertEqual(g.points("egg"), 0)
+    }
 }

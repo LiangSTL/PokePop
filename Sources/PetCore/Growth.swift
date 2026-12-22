@@ -41,6 +41,9 @@ public struct Growth: Codable, Equatable {
         // Saved before each line had its own limit, today's single total says nothing about which Pokémon earned it.
         // Counting it against every line would leave a newly chosen one unable to grow, so each starts the day afresh.
         earnedToday = (try? c.decode([String: Int].self, forKey: .earnedToday)) ?? [:]
+        // A line cannot have earned more today than it has at all. An early version of the per-line limit
+        // copied the old day's total onto every line, which left a new egg "resting" with no points.
+        for (line, n) in earnedToday { earnedToday[line] = min(n, points[line, default: 0]) }
         lastSeen = try c.decode(Date.self, forKey: .lastSeen)
         greeted = try c.decode(String.self, forKey: .greeted)
     }

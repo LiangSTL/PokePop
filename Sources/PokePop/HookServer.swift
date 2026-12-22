@@ -87,13 +87,14 @@ final class HookServer {
         let conn = Connection(fd: fd)
         let app = Provenance.peer(fd).flatMap(Provenance.agentHook)
         var data = Data(), buf = [UInt8](repeating: 0, count: 65536)
-        var bodyStart: Int?, length = 0
+        var bodyStart: Int?, length = 0, host: String?
         while true {
             if bodyStart == nil, let r = data.range(of: Data("\r\n\r\n".utf8)) {
                 bodyStart = r.upperBound
-                for line in String(decoding: data[..<r.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
-                where line.lowercased().hasPrefix("content-length:") {
-                    length = Int(line.dropFirst(15).trimmingCharacters(in: .whitespaces)) ?? 0
+                for line in String(decoding: data[..<r.lowerBound], as: UTF8.self).components(separatedBy: "\r\n") {
+                    let lower = line.lowercased()
+                    if lower.hasPrefix("content-length:") { length = Int(line.dropFirst(15).trimmingCharacters(in: .whitespaces)) ?? 0 }
+                    if lower.hasPrefix("x-host-session:") { host = line.dropFirst(15).trimmingCharacters(in: .whitespaces) }
                 }
                 guard (0...Self.maxBody).contains(length) else { conn.respond(); return }
             }
@@ -105,6 +106,7 @@ final class HookServer {
         let body = data.subdata(in: bodyStart!..<(bodyStart! + length))
         guard var e = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { conn.respond(); return }
         e[AgentApp.key] = app?.rawValue
+        if let host, !host.isEmpty { e[Session.hostKey] = host }
         onEvent(e, conn, app != nil)
     }
 

@@ -257,7 +257,11 @@ import PetCore
     }
 
     func open(_ s: Session) {
-        openAgent(s.app, needsInput: s.status == .approval || s.status == .question)
+        if s.app == .claude, let host = s.hostID, let url = URL(string: "claude://code/continue?session=\(host)") {
+            NSWorkspace.shared.open(url)
+        } else {
+            openAgent(s.app, needsInput: s.status == .approval || s.status == .question)
+        }
         state.markSeen(s.id)
     }
 
