@@ -1,0 +1,7 @@
+{
+  "name": "pokepop",
+  "owner": { "name": "LiangSTL" },
+  "plugins": [
+    { "name": "pokepop", "source": "./plugin", "description": "Shows Claude Code session status on your PokePop desktop companion." }
+  ]
+}

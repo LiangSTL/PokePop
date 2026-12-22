@@ -1,0 +1,18 @@
+.build/
+.swiftpm/
+.DS_Store
+.env
+.env.*
+
+# Keep local art, archives and generated previews private.
+SpriteCollab*/
+SpriteCollab*.zip
+/sprite/
+/portrait/
+/docs/companions.png
+/docs/moods.png
+/private/previews/
+
+# Evolution data from PokeAPI, kept on this Mac like the sprites.
+pokemon_species.csv
+relay/node_modules/

@@ -1,0 +1,37 @@
+name: release
+
+# Push a tag like v0.2.0 to publish a ready-made build that the one-line install downloads.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test
+      - run: swift build -c release --arch arm64 --arch x86_64
+      - name: Package
+        run: |
+          out=dist/pokepop
+          mkdir -p "$out/bin"
+          cp .build/apple/Products/Release/pokepop "$out/bin/"
+          ditto .build/apple/Products/Release/PokePop_PokePop.bundle "$out/bin/PokePop_PokePop.bundle"
+          cp -R .claude-plugin .agents plugin install.sh uninstall.sh demo.sh LICENSE "$out/"
+          tar -czf dist/pokepop-macos.tar.gz -C dist pokepop
+          shasum -a 256 dist/pokepop-macos.tar.gz > dist/pokepop-macos.tar.gz.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/pokepop-macos.tar.gz dist/pokepop-macos.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "PokePop $TAG" --generate-notes

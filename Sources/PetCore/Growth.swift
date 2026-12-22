@@ -1,0 +1,154 @@
+import Foundation
+import CryptoKit
+
+/// Experience and evolution. Points come only from work an agent really did, and one day can give only so many,
+/// so nobody can grow a companion faster than a person who uses their agents a lot every day.
+public struct Growth: Codable, Equatable {
+    public static let dailyCap = 300
+    public static let perTurn = 10, perMinute = 1, maxMinutes = 30, perApproval = 2, firstSessionOfDay = 5
+    /// A clock set back further than this earns nothing until real time catches up.
+    static let clockSlack: TimeInterval = 10 * 60
+
+    /// Points per line of evolution, so switching companion never loses any.
+    public private(set) var points: [String: Int] = [:]
+    /// The last stage the person agreed to, per line. Hatching needs no agreement; evolving does.
+    public private(set) var agreed: [String: Int] = [:]
+    /// The exact Pokémon the person chose for each line, so a line that splits or a special form comes back as it was.
+    public private(set) var picked: [String: String] = [:]
+    private(set) var day = ""
+    public private(set) var earnedToday = 0
+    private(set) var lastSeen = Date.distantPast
+    private(set) var greeted = ""
+    /// When each session's turn began. Not saved: a turn that spans a restart earns only its base points.
+    private var started: [String: Date] = [:]
+
+    enum CodingKeys: String, CodingKey { case points, agreed, picked, day, earnedToday, lastSeen, greeted }
+
+    public init() {}
+
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        points = try c.decode([String: Int].self, forKey: .points)
+        agreed = try c.decodeIfPresent([String: Int].self, forKey: .agreed) ?? [:]
+        picked = try c.decodeIfPresent([String: String].self, forKey: .picked) ?? [:]
+        day = try c.decode(String.self, forKey: .day)
+        earnedToday = try c.decode(Int.self, forKey: .earnedToday)
+        lastSeen = try c.decode(Date.self, forKey: .lastSeen)
+        greeted = try c.decode(String.self, forKey: .greeted)
+    }
+
+    /// Someone who chose a grown companion before experience existed keeps it.
+    public init(line: String, keepingStage stage: Int, of stages: Int) {
+        points[line] = Self.points(forLevel: Self.levels(stages: stages)[max(0, min(stages, stage))])
+        agreed[line] = stage
+    }
+
+    public static func level(points: Int) -> Int { Int((Double(max(0, points)) / 15).squareRoot()) + 1 }
+    public static func points(forLevel l: Int) -> Int { 15 * (l - 1) * (l - 1) }
+
+    /// The level at which each stage appears. Stage 0 is the egg, which hatches at level 2.
+    public static func levels(stages: Int) -> [Int] {
+        switch stages {
+        case ...1: [1, 2]
+        case 2: [1, 2, 15]
+        default: [1, 2, 10, 20] + (4..<max(4, stages + 1)).map { 20 + ($0 - 3) * 10 }
+        }
+    }
+    public static func stage(level: Int, stages: Int) -> Int { levels(stages: stages).lastIndex { level >= $0 } ?? 0 }
+
+    public func points(_ line: String) -> Int { points[line] ?? 0 }
+    public func level(_ line: String) -> Int { Self.level(points: points(line)) }
+    /// The stage its level allows, whether or not the person has agreed to it yet.
+    public func grownStage(_ line: String, stages: Int) -> Int { Self.stage(level: level(line), stages: stages) }
+    /// The stage it is at: hatched once its level allows, and evolved no further than the person agreed.
+    public func stage(_ line: String, stages: Int) -> Int { min(grownStage(line, stages: stages), max(1, agreed[line] ?? 1)) }
+    /// True when it could evolve and is waiting for the person.
+    public func isReady(_ line: String, stages: Int) -> Bool { grownStage(line, stages: stages) > stage(line, stages: stages) }
+
+    public mutating func pick(_ id: String, for line: String) { picked[line] = id }
+    /// Every line this person has raised or chosen, most points first.
+    public var lines: [String] { Set(points.keys).union(picked.keys).sorted { (points($0), $1) > (points($1), $0) } }
+
+    /// The person agreed to evolve one stage further. Does nothing until the level allows it.
+    public mutating func agree(_ line: String, stages: Int) {
+        guard isReady(line, stages: stages) else { return }
+        agreed[line] = stage(line, stages: stages) + 1
+    }
+
+    /// Points still needed for the next level, and the size of the whole step.
+    public func toNextLevel(_ line: String) -> (needed: Int, step: Int) {
+        let l = level(line), next = Self.points(forLevel: l + 1)
+        return (next - points(line), next - Self.points(forLevel: l))
+    }
+    /// Points earned today so far.
+    public func earned(on now: Date = Date(), calendar: Calendar = .current) -> Int { day == Self.dayKey(now, calendar) ? earnedToday : 0 }
+    /// True once today's points are all earned.
+    public func isResting(now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        day == Self.dayKey(now, calendar) && earnedToday >= Self.dailyCap
+    }
+
+    /// Points for one hook event that came from a real agent. Returns what was given.
+    @discardableResult
+    public mutating func record(_ e: [String: Any], for line: String, now: Date = Date(), calendar: Calendar = .current) -> Int {
+        guard let id = e["session_id"] as? String, let name = e["hook_event_name"] as? String, !id.hasPrefix("demo-") else { return 0 }
+        switch name {
+        case "SessionStart":
+            let today = Self.dayKey(now, calendar)
+            guard greeted != today, now >= lastSeen.addingTimeInterval(-Self.clockSlack) else { return 0 }
+            greeted = today
+            return earn(Self.firstSessionOfDay, for: line, now: now, calendar: calendar)
+        case "UserPromptSubmit":
+            started[id] = now
+            return 0
+        case "Stop":
+            guard let begun = started.removeValue(forKey: id) else { return 0 }
+            let minutes = min(Self.maxMinutes, max(0, Int(now.timeIntervalSince(begun) / 60)))
+            return earn(Self.perTurn + minutes * Self.perMinute, for: line, now: now, calendar: calendar)
+        case "StopFailure", "Interrupt", "SessionEnd":
+            started[id] = nil
+            return 0
+        default:
+            return 0
+        }
+    }
+
+    /// The person answered a real request on the pet.
+    @discardableResult
+    public mutating func answered(for line: String, now: Date = Date(), calendar: Calendar = .current) -> Int {
+        earn(Self.perApproval, for: line, now: now, calendar: calendar)
+    }
+
+    mutating func earn(_ n: Int, for line: String, now: Date, calendar: Calendar) -> Int {
+        guard n > 0, now >= lastSeen.addingTimeInterval(-Self.clockSlack) else { return 0 }
+        let today = Self.dayKey(now, calendar)
+        if today > day { day = today; earnedToday = 0 }
+        lastSeen = max(lastSeen, now)
+        let given = max(0, min(n, Self.dailyCap - earnedToday))
+        earnedToday += given
+        points[line, default: 0] += given
+        return given
+    }
+
+    static func dayKey(_ d: Date, _ calendar: Calendar) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+}
+
+/// Signs saved progress, so that editing the file by hand is noticed.
+public enum Seal {
+    struct Envelope: Codable { let body: Data; let mac: Data }
+
+    public static func seal(_ p: Growth, key: SymmetricKey) throws -> Data {
+        let e = JSONEncoder(); e.outputFormatting = .sortedKeys
+        let body = try e.encode(p)
+        return try JSONEncoder().encode(Envelope(body: body, mac: Data(HMAC<SHA256>.authenticationCode(for: body, using: key))))
+    }
+
+    /// Nil when the file was changed, is damaged, or was signed with another key.
+    public static func open(_ d: Data, key: SymmetricKey) -> Growth? {
+        guard let env = try? JSONDecoder().decode(Envelope.self, from: d),
+              HMAC<SHA256>.isValidAuthenticationCode(env.mac, authenticating: env.body, using: key) else { return nil }
+        return try? JSONDecoder().decode(Growth.self, from: env.body)
+    }
+}
