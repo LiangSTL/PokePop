@@ -60,12 +60,13 @@ extension Mood {
     public var localArt: (actions: [String], portrait: String) {
         switch self {
         case .idle: return (["Idle"], "Normal")
-        case .working(.thinking): return (["LookUp", "Idle"], "Worried")
+        case .working(.thinking): return (["Nod", "Idle"], "Worried")
         case .working(.editing): return (["Attack", "QuickStrike", "Strike"], "Determined")
         case .working(.running): return (["Walk"], "Determined")
-        case .working(.searching): return (["Walk", "LookUp"], "Inspired")
+        case .working(.searching): return (["Walk", "Idle"], "Inspired")
         case .approval: return (["Hop", "Shock"], "Surprised")
-        case .question: return (["LookUp", "Nod"], "Stunned")
+        // Not LookUp: SpriteCollab draws it from behind, so the Pokémon would turn its back on the person.
+        case .question: return (["Nod", "Idle"], "Stunned")
         case .failed: return (["Hurt", "Pain"], "Pain")
         case .celebrating: return (["Hop", "Pose", "Twirl"], "Joyous")
         case .done: return (["Pose", "Nod", "Idle"], "Happy")
@@ -76,7 +77,8 @@ extension Mood {
 
 /// Position and animation clock are local to a mood, so short tool calls start at frame zero.
 public struct SpriteMotion {
-    public enum Facing: Int { case front = 0, left = 2, right = 6 }
+    /// SpriteCollab rows run counterclockwise from the front: down, down-right, right, up-right, up, up-left, left, down-left.
+    public enum Facing: Int { case front = 0, right = 2, left = 6 }
     public var facing = Facing.front
     public var x = 0.0
     public var time: Double
@@ -101,7 +103,7 @@ public struct SpriteMotion {
                 time = t * (activity == .thinking ? 0.7 : 1)
             } else {
                 time = step - walk
-                actions = ["LookUp", "Nod", "Idle"]
+                actions = ["Nod", "Idle"]
             }
         case .working(.editing):
             facing = .left

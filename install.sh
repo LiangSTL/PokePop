@@ -72,8 +72,9 @@ check_requests() {
   if [ -S "$home/pet.sock" ]; then
     # A socket left behind by a companion that is no longer running has no requests waiting on it.
     state=$("$1" status 2>/dev/null) || state=""
-    if printf '%s\n' "$state" | grep -Eq 'Needs approval|Needs an answer'; then
-      stop "Answer pending requests in your agent before updating."
+    # Only an approval waits on the companion itself. A question is answered in the agent, so updating loses nothing.
+    if printf '%s\n' "$state" | grep -q 'Needs approval'; then
+      stop "Answer the requests waiting on your companion before updating."
     fi
   fi
 }

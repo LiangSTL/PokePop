@@ -74,7 +74,7 @@ final class SpriteTests: XCTestCase {
             XCTAssertEqual(start.x, 0)
             XCTAssertEqual(start.actions.first, "Walk")
             let pause = SpriteMotion(mood, elapsed: 1.4)
-            XCTAssertEqual(pause.actions.first, "LookUp")
+            XCTAssertEqual(pause.actions.first, "Nod")
             XCTAssertEqual(pause.facing, .front)
             XCTAssertGreaterThan(pause.x, 0)
             XCTAssertEqual(SpriteMotion(mood, elapsed: 3).facing, .left)
@@ -85,5 +85,18 @@ final class SpriteTests: XCTestCase {
         XCTAssertEqual(Mood.approval.localArt.actions, ["Hop", "Shock"])
         XCTAssertEqual(Mood.asleep.localArt.actions.first, "Sleep")
         XCTAssertEqual(Mood.failed.localArt.actions.first, "Hurt")
+    }
+
+    func testThePokemonFacesThePersonAndWalksForwards() {
+        // LookUp is drawn from behind in SpriteCollab.
+        let moods: [Mood] = [.idle, .working(.thinking), .working(.editing), .working(.running), .working(.searching),
+                             .approval, .question, .failed, .celebrating, .done, .asleep]
+        for m in moods {
+            XCTAssertFalse(m.localArt.actions.contains("LookUp"), "\(m)")
+            for t in stride(from: 0.0, to: 12, by: 0.25) { XCTAssertFalse(SpriteMotion(m, elapsed: t).actions.contains("LookUp"), "\(m) at \(t)") }
+        }
+        // Row 2 of a sheet faces right and row 6 faces left.
+        XCTAssertEqual(SpriteMotion.Facing.right.rawValue, 2)
+        XCTAssertEqual(SpriteMotion.Facing.left.rawValue, 6)
     }
 }
