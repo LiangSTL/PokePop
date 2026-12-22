@@ -43,4 +43,4 @@ if [ "$all" = yes ]; then
   security delete-generic-password -s "AgentPet growth key" >/dev/null 2>&1 || true
 fi
 rmdir "$home" 2>/dev/null || echo "Kept in $home: $(ls "$home" | tr '\n' ' ')"
-echo "PokePop is removed."
+echo "PokéPop is removed."

@@ -1,8 +1,8 @@
-# PokePop relay
+# PokéPop relay
 
-Lets agents that run in the cloud tell PokePop on someone's Mac what they are doing. Agents call one MCP tool, `report_status`; PokePop on the Mac collects the reports. A report is deleted once collected, or after 24 hours.
+Lets agents that run in the cloud tell PokéPop on someone's Mac what they are doing. Agents call one MCP tool, `report_status`; PokéPop on the Mac collects the reports. A report is deleted once collected, or after 24 hours.
 
-PokePop uses `https://liang-song.com/pokepop` unless told otherwise. To run your own:
+PokéPop uses `https://liang-song.com/pokepop` unless told otherwise. To run your own:
 
 ```sh
 cd relay
@@ -10,7 +10,7 @@ npm install
 PUBLIC_URL=https://your-server.example/pokepop DATABASE_URL=postgres://... npm start
 ```
 
-Without `DATABASE_URL` it keeps everything in memory, which is fine for one person (reports sent while it restarts are lost). It listens on `PORT` (default 8787) and serves everything under `/pokepop`. Put it behind HTTPS; PokePop refuses plain http except on localhost.
+Without `DATABASE_URL` it keeps everything in memory, which is fine for one person (reports sent while it restarts are lost). It listens on `PORT` (default 8787) and serves everything under `/pokepop`. Put it behind HTTPS; PokéPop refuses plain http except on localhost.
 
 Then, on the Mac:
 

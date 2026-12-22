@@ -36,7 +36,7 @@ extension Companion {
             }
         }
         if detailed {
-            result.append("\nScaled and animated locally by PokePop.")
+            result.append("\nScaled and animated locally by PokéPop.")
             result.append("See LICENSE.md, license_history/ and README.md in \(Catalog.root.path).")
         }
         return result.joined(separator: "\n")

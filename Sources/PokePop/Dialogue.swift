@@ -29,7 +29,7 @@ enum DialogueSkin: String, CaseIterable {
 private struct AboveKey: EnvironmentKey { static let defaultValue = true }
 
 private struct SkinKey: EnvironmentKey {
-    static let defaultValue = DialogueSkin.unova
+    static let defaultValue = DialogueSkin.white
 }
 
 extension EnvironmentValues {

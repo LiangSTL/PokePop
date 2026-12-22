@@ -17,7 +17,7 @@ struct CompanionPicker: View {
         let matches = results
         HStack(spacing: 16) {
             VStack(alignment: .leading) {
-                TextField("Name, form or Pokédex number", text: $query)
+                TextField("Name, type, colour or Pokédex number", text: $query)
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 2) {

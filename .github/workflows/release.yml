@@ -34,4 +34,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" dist/pokepop-macos.tar.gz dist/pokepop-macos.tar.gz.sha256 \
-            --repo "$GITHUB_REPOSITORY" --title "PokePop $TAG" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --title "PokéPop $TAG" --generate-notes

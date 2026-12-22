@@ -8,6 +8,12 @@ import PetCore
     @Published private(set) var chosen: Companion
     @Published private(set) var line: Line
     @Published private(set) var growth: Growth
+    /// Nobody has chosen a Pokémon yet, so nothing is on the desktop and no egg has been laid.
+    @Published private(set) var unchosen: Bool
+    /// The egg on the desktop, so the moment it hatches is noticed even when no event caused it.
+    private var egg: Companion?
+    /// False in the self-test and the demo, which grow an egg through weeks of work in seconds.
+    private let incubates: Bool
     /// The moment an egg hatched or a stage became the next, shown until the person closes it.
     @Published var evolution: Evolution?
     @Published var cheerUntil = Date.distantPast
@@ -36,15 +42,19 @@ import PetCore
     struct Evolution: Equatable { let from: Companion; let to: Companion; let at: Date }
     static let evolving: TimeInterval = 3.2
 
-    init(companion: Companion, store: GrowthStore = GrowthStore(persists: PopPaths.override("SOCKET") == nil)) {
+    init(companion: Companion, unchosen: Bool = false, incubates: Bool = true,
+         store: GrowthStore = GrowthStore(persists: PopPaths.override("SOCKET") == nil)) {
         chosen = companion
         line = Line(for: companion)
+        self.unchosen = unchosen
+        self.incubates = incubates
         self.store = store
         let first = Choice.saved().map { Line(for: $0) }
         growth = store.load { first.map { Growth(line: $0.key, keepingStage: $0.chosenStage, of: $0.stages) } ?? Growth() }
-        if growth.picked[line.key] == nil { growth.pick(chosen.id, for: line.key) }
+        if !unchosen, growth.picked[line.key] == nil { growth.pick(chosen.id, for: line.key, now: incubates ? Date() : .distantPast) }
         if store.restored { notice = "The saved progress had been changed, so the last good copy is back." }
         store.save(growth)
+        egg = companion.isEgg ? companion : nil
     }
 
     var stage: Int { growth.stage(line.key, stages: line.stages) }
@@ -60,13 +70,17 @@ import PetCore
     @Published var askLater: Int?
     var asksToEvolve: Bool { ready && askLater != level }
 
-    func receive(_ e: [String: Any], _ c: HookServer.Connection, fromAgent agent: Bool = false) {
+    func receive(_ event: [String: Any], _ c: HookServer.Connection, fromAgent agent: Bool = false) {
+        var e = event
+        if let path = e["transcript_path"] as? String, let title = ChatTitle.read(path) { e["session_title"] = title }
         if let name = e["hook_event_name"] as? String, ["PokePopStatus", "AgentPetStatus"].contains(name) { c.respond(report()); return }
         if let name = e["hook_event_name"] as? String, name == "PokePopWake" { wake(); c.respond(); return }
-        if agent { grow { $0.record(e, for: line.key) } }
+        if agent, !unchosen { grow { $0.record(e, for: line.key) } }
         let asking = Set(state.ordered.filter { $0.status == .question }.map(\.id))
         let was = Dictionary(uniqueKeysWithValues: state.ordered.map { ($0.id, $0.status) })
         let applied = state.apply(e)
+        // With nothing on the desktop to click, the agent asks in its own window at once.
+        if unchosen, let a = applied { c.respond(); state.resolve(a.id, .withdrawn); prune(); return }
         if let until = awayUntil {
             let newQuestion = state.ordered.contains { $0.status == .question && !asking.contains($0.id) }
             if until == .distantFuture, applied != nil || newQuestion {
@@ -99,6 +113,7 @@ import PetCore
         let gained = change(&growth)
         unsaved = true
         let after = companion
+        egg = after.isEgg ? after : nil
         if after != before, !after.isEgg {
             evolution = Evolution(from: before, to: after, at: Date())
             cry(.evolved)
@@ -123,7 +138,7 @@ import PetCore
 
     /// Never while it is asleep or hidden: being woken for an agent comes first, then the cry.
     func cry(_ moment: Cry.Moment) {
-        guard awayUntil == nil else { return }
+        guard awayUntil == nil, !unchosen else { return }
         Cry.play(companion, for: moment)
     }
 
@@ -136,7 +151,9 @@ import PetCore
         chosen = c
         line = Line(for: c)
         evolution = nil
-        if growth.picked[line.key] != c.id { growth.pick(c.id, for: line.key); unsaved = true }
+        unchosen = false
+        if growth.picked[line.key] != c.id { growth.pick(c.id, for: line.key, now: incubates ? Date() : .distantPast); unsaved = true }
+        egg = companion.isEgg ? companion : nil
     }
 
     /// Every Pokémon this person has, as each looks now, the one on the desktop included.
@@ -164,6 +181,7 @@ import PetCore
         unsaved = true
         askLater = nil
         if companion != before { evolution = Evolution(from: before, to: companion, at: Date()); cry(.evolved) }
+        egg = companion.isEgg ? companion : nil
     }
 
     func saveGrowth() {
@@ -193,14 +211,29 @@ import PetCore
     }
 
     var growthLine: String {
-        "\(companion.name), level \(level). \(growth.toNextLevel(line.key).needed) points to level \(level + 1)."
+        if unchosen { return "No Pokémon chosen yet. Choose one with: pokepop choose <name>" }
+        let next = "\(companion.name), level \(level). \(growth.toNextLevel(line.key).needed) points to level \(level + 1)."
+        guard let left = hatchesIn else { return next }
+        return next + (level >= 2 ? " It hatches in \(left) min." : " It hatches at level 2, in \(left) min at the earliest.")
+    }
+    /// Minutes until this egg may hatch, or nil when time no longer holds it back.
+    var hatchesIn: Int? {
+        guard companion.isEgg, let at = growth.hatchesAt(line.key), at > Date() else { return nil }
+        return Int((at.timeIntervalSinceNow / 60).rounded(.up))
     }
 
     func tick() {
         if let until = awayUntil, Date() >= until { wake() }
         prune()
-        state.forgetOld()
-        if let c = Choice.saved(), c != chosen { set(c) }
+        // Touching `state` redraws the whole window, so only when something is actually forgotten.
+        if !state.old().isEmpty { state.forgetOld() }
+        if let c = Choice.saved(), unchosen || c != chosen { set(c) }
+        // An egg that reached its level early hatches the moment its ten minutes are up.
+        if let e = egg, !companion.isEgg {
+            egg = nil
+            evolution = Evolution(from: e, to: companion, at: Date())
+            cry(.evolved)
+        }
         if unsaved, Date().timeIntervalSince(savedAt) > 30 { saveGrowth() }
         let evolving = evolution.map { Date().timeIntervalSince($0.at) < Self.evolving } ?? false
         let quiet = switch state.mood() { case .idle, .asleep, .done, .failed: true; default: false }
@@ -258,7 +291,7 @@ extension SessionStatus {
 struct PetView: View {
     static let size = Placement.window
     @ObservedObject var model: PetModel
-    @AppStorage("dialogueSkin") private var skin = DialogueSkin.unova
+    @AppStorage("dialogueSkin") private var skin = DialogueSkin.white
     /// Bumped when a sound setting changes, so the menu shows the new checkmarks.
     @State private var sounds = 0
     var frozenAt: Double?
@@ -290,9 +323,16 @@ struct PetView: View {
             .onEnded { _ in
                 if dragging { dragging = false; model.onDrag(.ended) }
                 else if model.isAsleep { model.wake() }
-                else if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { model.toggleList(); model.callOut() } // the first click opened or closed the list; put it back
+                else if clicks >= 2 { model.toggleList(); model.callOut() } // the first click opened or closed the list; put it back
                 else { model.toggleList() }
             }
+    }
+
+    /// The click count of the mouse event that ended the press. Asked of any other kind of event, AppKit throws,
+    /// and the throw tears through Swift code, so anything that is not a mouse click counts as one click.
+    private var clicks: Int {
+        guard let e = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(e.type) else { return 1 }
+        return e.clickCount
     }
 
     @ViewBuilder private var card: some View {
@@ -368,7 +408,7 @@ struct PetView: View {
                     Button("For 1 Hour") { model.goAway(.hidden, for: 3600) }
                     Button("Until an Agent Needs You") { model.goAway(.hidden, for: nil) }
                 }
-                Button("Quit PokePop") { NSApp.terminate(nil) }
+                Button("Quit PokéPop") { NSApp.terminate(nil) }
             }
             .accessibilityLabel("\(model.companion.name), level \(model.level), \(model.state.ordered.first?.status.label ?? "Idle")")
             .accessibilityAddTraits(.isButton)
@@ -423,7 +463,7 @@ struct ApprovalCard: View {
                 Group {
                     if frozen { detail }
                     else {
-                        ScrollView { detail.textSelection(.enabled) }
+                        ScrollView { detail.textSelection(.enabled).contentShape(Rectangle()) }
                             .frame(maxHeight: 108).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -459,7 +499,9 @@ struct SessionList<Header: View>: View {
                 if !sessions.isEmpty {
                     Rectangle().fill(Color.blue.opacity(0.15)).frame(height: 1)
                     if frozen { rows } else {
-                        ScrollView { rows }.frame(maxHeight: 176).fixedSize(horizontal: false, vertical: true)
+                        // The card's backdrop lets the mouse through, so give the gaps between rows a shape, or scrolling works only over a row.
+                        ScrollView { rows.contentShape(Rectangle()) }.frame(maxHeight: 176).fixedSize(horizontal: false, vertical: true)
+                            .contentShape(Rectangle())
                     }
                 }
             }
@@ -468,14 +510,69 @@ struct SessionList<Header: View>: View {
 }
 
 extension SessionList {
+    /// What needs looking at comes first; idle sessions fold into one line, so the list rarely needs scrolling.
     private var rows: some View {
-        VStack(spacing: 4) {
-            ForEach(sessions) { s in
-                Button { open(s) } label: {
-                    SessionRow(session: s)
-                }
-                .buttonStyle(.plain)
+        let busy = sessions.filter { $0.status != .idle }
+        let idle = sessions.filter { $0.status == .idle }
+        return VStack(spacing: 4) {
+            ForEach(busy) { row($0) }
+            if !idle.isEmpty {
+                if busy.isEmpty { ForEach(idle) { row($0) } } else { IdleGroup(idle: idle, row: row) }
             }
+        }
+    }
+
+    private func row(_ s: Session) -> some View {
+        Button { open(s) } label: { SessionRow(session: s) }.buttonStyle(RowStyle())
+    }
+}
+
+/// A row that answers the mouse: a soft fill under the pointer, a deeper one while pressed, and the hand cursor.
+struct RowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { RowBody(configuration: configuration) }
+
+    private struct RowBody: View {
+        let configuration: Configuration
+        @State private var hovered = false
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, 6)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.10 : hovered ? 0.05 : 0)))
+                .padding(.horizontal, -6)
+                .animation(.easeOut(duration: 0.12), value: hovered)
+                .onHover { inside in
+                    hovered = inside
+                    if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                }
+                .onDisappear { if hovered { NSCursor.pop() } }
+        }
+    }
+}
+
+/// Idle sessions, folded into one line that opens on a click.
+struct IdleGroup<Row: View>: View {
+    let idle: [Session]
+    let row: (Session) -> Row
+    @State private var open = false
+    var body: some View {
+        VStack(spacing: 4) {
+            Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                    Text("\(idle.count) idle").font(.caption)
+                    if !open {
+                        Text(idle.map(\.project).joined(separator: ", ")).font(.caption)
+                            .foregroundStyle(.tertiary).lineLimit(1).truncationMode(.tail)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(.secondary).padding(.vertical, 3).contentShape(Rectangle())
+            }
+            .buttonStyle(RowStyle())
+            .accessibilityLabel(open ? "Hide \(idle.count) idle sessions" : "Show \(idle.count) idle sessions")
+            if open { ForEach(idle) { row($0) } }
         }
     }
 }
@@ -556,11 +653,14 @@ struct GrowthHeader: View {
 
     private var hint: String {
         if model.ready { return "Ready to evolve · Right-click to choose" }
-        if model.growth.isResting() { return "Daily XP limit reached" }
+        if model.growth.isResting(model.line.key) { return "Daily XP limit reached" }
         let needed = model.growth.toNextLevel(model.line.key).needed
         let progress = "\(needed) XP to next level"
         guard model.stage < model.line.stages else { return progress }
         let level = Growth.levels(stages: model.line.stages)[model.stage + 1]
+        if model.stage == 0, let minutes = model.hatchesIn {
+            return model.level >= level ? "Hatches in \(minutes) min" : "\(needed) XP and \(minutes) min to hatch"
+        }
         return progress + (model.stage == 0 ? " · Hatch at Lv. \(level)" : " · Evolve at Lv. \(level)")
     }
 }
@@ -603,7 +703,7 @@ struct ReadyCard: View {
                             ForEach(options) { c in
                                 MenuChoice(title: c.name) { model.evolve(into: c) }
                             }
-                        }
+                        }.contentShape(Rectangle())
                     }.frame(maxHeight: 104).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {

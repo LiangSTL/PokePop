@@ -41,10 +41,20 @@ final class GrowthTests: XCTestCase {
         var p = Growth()
         var at = t0
         for _ in 0..<20 { turn(&p, at: at, minutes: 30); at += 1800 }
-        XCTAssertEqual(p.earnedToday, Growth.dailyCap)
+        XCTAssertEqual(p.earned("L", on: at, calendar: utc), Growth.dailyCap)
         XCTAssertEqual(p.points("L"), Growth.dailyCap)
+        XCTAssertTrue(p.isResting("L", now: at, calendar: utc))
         XCTAssertEqual(p.answered(for: "L", now: at, calendar: utc), 0)
         XCTAssertGreaterThan(turn(&p, at: t0.addingTimeInterval(2 * 86_400), minutes: 1), 0, "a new day starts again")
+    }
+
+    func testEachPokemonHasItsOwnDailyLimit() {
+        var p = Growth()
+        var at = t0
+        for _ in 0..<20 { turn(&p, at: at, minutes: 30); at += 1800 }
+        XCTAssertEqual(p.answered(for: "L", now: at, calendar: utc), 0, "this one is full for today")
+        XCTAssertEqual(p.answered(for: "M", now: at, calendar: utc), Growth.perApproval, "a Pokémon chosen later the same day still grows")
+        XCTAssertFalse(p.isResting("M", now: at, calendar: utc))
     }
 
     func testMovingTheClockGainsNothing() {
@@ -85,6 +95,21 @@ final class GrowthTests: XCTestCase {
         XCTAssertTrue((28...38).contains(days), "the last stage takes about a month, took \(days) days")
     }
 
+    func testANewEggNeedsTenMinutesAndALevel() {
+        var p = Growth()
+        p.pick("0172", for: "L", now: t0)
+        _ = turn(&p, at: t0, minutes: 5)
+        XCTAssertGreaterThanOrEqual(p.level("L"), 2)
+        XCTAssertEqual(p.stage("L", stages: 3, now: t0.addingTimeInterval(9 * 60)), 0, "level 2 alone is not enough")
+        XCTAssertEqual(p.stage("L", stages: 3, now: t0.addingTimeInterval(10 * 60)), 1, "hatches once ten minutes have passed")
+
+        var q = Growth()
+        q.pick("0133", for: "0133", now: t0)
+        XCTAssertEqual(q.stage("0133", stages: 2, now: t0.addingTimeInterval(3600)), 0, "time alone is not enough")
+        q.pick("0134", for: "0133", now: t0.addingTimeInterval(3600))
+        XCTAssertEqual(q.hatchesAt("0133"), t0.addingTimeInterval(10 * 60), "choosing it again does not lay a new egg")
+    }
+
     func testEvolvingWaitsForAYes() {
         var p = Growth()
         var days = 0
@@ -120,7 +145,10 @@ final class GrowthTests: XCTestCase {
         XCTAssertEqual(p.stage("M", stages: 3), 0)
         // Progress saved before agreeing existed still opens.
         let old = Data(#"{"points":{"L":200},"stay":{},"day":"2026-12-21","earnedToday":5,"lastSeen":0,"greeted":""}"#.utf8)
-        XCTAssertEqual(try JSONDecoder().decode(Growth.self, from: old).points("L"), 200)
+        let opened = try JSONDecoder().decode(Growth.self, from: old)
+        XCTAssertEqual(opened.points("L"), 200)
+        // A single total from before each line had its own limit is not held against any one Pokémon.
+        XCTAssertEqual(opened.earned("L", on: ISO8601DateFormatter().date(from: "2026-12-21T12:00:00Z")!, calendar: utc), 0)
     }
 
     func testEditedFilesAreRejected() throws {

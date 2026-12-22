@@ -1,5 +1,5 @@
-// PokePop relay: lets agents that run in the cloud (Muse, Grok Bot, ChatGPT, Claude on the web...)
-// tell a PokePop on someone's Mac what they are doing.
+// PokéPop relay: lets agents that run in the cloud (Muse, Grok Bot, ChatGPT, Claude on the web...)
+// tell a PokéPop on someone's Mac what they are doing.
 //
 //   POST {base}/api/mailboxes              make a mailbox; returns a read token and a send token
 //   GET  {base}/api/inbox                  the pet collects its messages (Bearer read token); waits up to 25 s
@@ -116,9 +116,9 @@ export function limiter(limit, windowMs) {
 
 export const TOOL = {
   name: "report_status",
-  title: "Tell PokePop what you are doing",
+  title: "Tell PokéPop what you are doing",
   description:
-    "Shows the person, on the PokePop companion on their desktop, what you are doing. " +
+    "Shows the person, on the PokéPop companion on their desktop, what you are doing. " +
     "Call it with status 'working' when you start on a request, 'done' when you have finished, " +
     "'needs_you' when you are waiting for the person (a question, a choice, an approval), " +
     "and 'failed' when you stopped without finishing. Give the task in a few words, in the person's language.",
@@ -135,7 +135,7 @@ export const TOOL = {
 };
 
 const INSTRUCTIONS =
-  "PokePop is a desktop companion that shows the person what their agents are doing. " +
+  "PokéPop is a desktop companion that shows the person what their agents are doing. " +
   "Call report_status when you start working on a request (working), when you finish (done), " +
   "when you need the person (needs_you) and when you could not finish (failed).";
 
@@ -255,7 +255,7 @@ export function createRelay({ store = memoryStore(), base = "/pokepop", publicUR
         return reply({
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "pokepop", title: "PokePop", version: "1.0.0" },
+          serverInfo: { name: "pokepop", title: "PokéPop", version: "1.0.0" },
           instructions: INSTRUCTIONS,
         });
       }
@@ -274,7 +274,7 @@ export function createRelay({ store = memoryStore(), base = "/pokepop", publicUR
         await store.push(id, { agent, status: a.status, task });
         wake(id);
         const said = { working: "is working on", done: "finished", needs_you: "needs the person for", failed: "could not finish" }[a.status];
-        return reply({ content: [{ type: "text", text: `PokePop now shows that ${agent} ${said}: ${task}` }] });
+        return reply({ content: [{ type: "text", text: `PokéPop now shows that ${agent} ${said}: ${task}` }] });
       }
       default:
         if (msg.method.startsWith("notifications/")) return null;
@@ -289,7 +289,7 @@ export function createRelay({ store = memoryStore(), base = "/pokepop", publicUR
     if (req.method !== "POST") return send(res, 405, { error: "Use POST." }, { Allow: "POST", ...cors });
     if (!perSend(sendToken)) return send(res, 429, { jsonrpc: "2.0", id: null, error: { code: -32000, message: "Too many messages. Wait a minute." } }, cors);
     const id = await store.bySend(hash(sendToken));
-    if (!id) return send(res, 404, { jsonrpc: "2.0", id: null, error: { code: -32001, message: "This PokePop link no longer works. Run pokepop connect again for a new one." } }, cors);
+    if (!id) return send(res, 404, { jsonrpc: "2.0", id: null, error: { code: -32001, message: "This PokéPop link no longer works. Run pokepop connect again for a new one." } }, cors);
     const agent = /^[a-z0-9-]{1,24}$/.test(agentSlug ?? "") ? agentSlug : "other";
     const body = await readBody(req);
     const list = Array.isArray(body) ? body : [body];
@@ -344,16 +344,16 @@ const page = (title, body) => `<!doctype html>
   ul { padding-left: 20px; } li { margin: 6px 0; }
   a { color: inherit; text-underline-offset: 3px; } a:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
   .note { border-left: 3px solid var(--red); padding: 4px 0 4px 16px; margin: 24px 0; }
-</style></head><body><main><div class="mark"><span class="ball" aria-hidden="true"></span>PokePop relay</div>${body}</main></body></html>`;
+</style></head><body><main><div class="mark"><span class="ball" aria-hidden="true"></span>PokéPop relay</div>${body}</main></body></html>`;
 
-const homePage = page("PokePop relay", `
+const homePage = page("PokéPop relay", `
 <h1>Your agents in the cloud, on your desktop.</h1>
-<p>This relay lets agents that run in the cloud, such as Muse, Grok Bot or ChatGPT, tell the PokePop companion on your Mac
+<p>This relay lets agents that run in the cloud, such as Muse, Grok Bot or ChatGPT, tell the PokéPop companion on your Mac
 when they start, finish or need you. Your Mac collects the messages; nothing here can reach into your computer.</p>
 <p>To connect an agent, run <strong>pokepop connect</strong> on your Mac and follow what it says.
-See <a href="https://github.com/LiangSTL/PokePop">PokePop on GitHub</a> and the <a href="privacy">privacy note</a>.</p>`);
+See <a href="https://github.com/LiangSTL/PokePop">PokéPop on GitHub</a> and the <a href="privacy">privacy note</a>.</p>`);
 
-const privacyPage = page("PokePop relay privacy", `
+const privacyPage = page("PokéPop relay privacy", `
 <h1>What the relay keeps</h1>
 <p>Only what it needs to pass a message from your agent to your desktop, and only until your desktop has it.</p>
 <h2>What is stored</h2>
@@ -363,18 +363,18 @@ const privacyPage = page("PokePop relay privacy", `
 </ul>
 <h2>How long</h2>
 <ul>
-  <li>A message is deleted as soon as PokePop on your Mac collects it, usually within seconds.</li>
+  <li>A message is deleted as soon as PokéPop on your Mac collects it, usually within seconds.</li>
   <li>A message nobody collects is deleted after 24 hours.</li>
   <li>A mailbox nobody has checked for 90 days is deleted with everything in it.</li>
-  <li>Running <strong>pokepop disconnect cloud</strong>, or uninstalling PokePop, deletes your mailbox at once.</li>
+  <li>Running <strong>pokepop disconnect cloud</strong>, or uninstalling PokéPop, deletes your mailbox at once.</li>
 </ul>
 <h2>What is not stored</h2>
 <ul>
   <li>Your conversations, files or anything else your agent sees. The agent sends only the short status above.</li>
-  <li>Anything from your Mac. PokePop only collects messages; the relay cannot send commands to it.</li>
+  <li>Anything from your Mac. PokéPop only collects messages; the relay cannot send commands to it.</li>
 </ul>
 <p class="note">The hosting provider keeps ordinary request logs (time, address, path) for a limited time. Message text is never logged.</p>
 <h2>Want it entirely on your own server?</h2>
-<p>The relay is open source and runs anywhere Node runs. See <a href="https://github.com/LiangSTL/PokePop/tree/main/relay">relay/ in the PokePop repository</a>, then point PokePop at it with <strong>pokepop connect --relay https://your-server/pokepop</strong>.</p>
+<p>The relay is open source and runs anywhere Node runs. See <a href="https://github.com/LiangSTL/PokePop/tree/main/relay">relay/ in the PokéPop repository</a>, then point PokéPop at it with <strong>pokepop connect --relay https://your-server/pokepop</strong>.</p>
 <h2>Contact</h2>
 <p>Questions or a request to delete something: open an issue on <a href="https://github.com/LiangSTL/PokePop/issues">GitHub</a>.</p>`);

@@ -33,20 +33,20 @@ enum Relay {
     static func link(_ c: Config, for agent: AgentApp) -> String { "\(c.relay)/mcp/\(c.sendToken)/\(agent.rawValue)" }
 
     /// Agents that add the link themselves when asked in chat. The others need it pasted into their settings first.
-    static func setsItselfUp(_ agent: AgentApp) -> Bool { [.muse, .grokbot, .manus, .other].contains(agent) }
+    static func setsItselfUp(_ agent: AgentApp) -> Bool { ![.chatgpt, .claude, .gemini, .perplexity].contains(agent) }
 
     /// What the person sends the agent once, so it reports from then on without being reminded.
     static func message(for agent: AgentApp, link: String) -> String {
+        // Agents that connect themselves often cannot run an MCP handshake, so they get one call they can copy.
         let add = setsItselfUp(agent)
-            ? "Please connect PokePop, my desktop companion, as an MCP server (Streamable HTTP, no sign-in): \(link)\n" +
-              "It is stateless: you can skip initialize and send one POST with Content-Type application/json, for example " +
-              #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_status","arguments":{"status":"done","task":"Connected to PokePop"}}}"# + "\n"
+            ? "Connect PokéPop, my desktop companion, as an MCP server (no sign-in): \(link)\n" +
+              "It is stateless, so one JSON POST works: " +
+              #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_status","arguments":{"status":"done","task":"Connected to PokéPop"}}}"# + "\n"
             : ""
         return add +
-            "From now on, whenever you work on something for me, use the PokePop tool report_status: " +
-            "status \"working\" with the task in a few words when you start, \"done\" when you finish, " +
-            "\"needs_you\" when you are waiting for my answer, and \"failed\" if you could not finish. " +
-            "Please remember this for future conversations too. Now call it once with status \"done\" and task \"Connected to PokePop\" so I can see it works."
+            "From now on, call PokéPop's report_status when you start a task (\"working\", with the task in a few words), " +
+            "finish it (\"done\"), need me (\"needs_you\") or can't finish (\"failed\"). Remember this for future chats. " +
+            "Call it now with \"done\" and \"Connected to PokéPop\"."
     }
 
     /// What the person does in the agent, in that agent's words. Nil when sending the message is all it takes.
@@ -118,7 +118,7 @@ enum Relay {
             if code != 200 && code != 404 { note = " The relay did not confirm (\(code): \(errorText(d))); it deletes unused mailboxes after 90 days." }
         } catch { note = " The relay could not be reached; it deletes unused mailboxes after 90 days." }
         try? FileManager.default.removeItem(at: file)
-        return "Disconnected every cloud agent. Their PokePop links no longer work." + note
+        return "Disconnected every cloud agent. Their PokéPop links no longer work." + note
     }
 
     // MARK: the command
@@ -128,13 +128,13 @@ enum Relay {
         if let i = rest.firstIndex(of: "--relay"), i + 1 < rest.count { relay = rest[i + 1]; rest.removeSubrange(i...(i + 1)) }
         if let i = rest.firstIndex(of: "--json") { json = true; rest.remove(at: i) }
         guard let name = rest.first else {
-            print("Agents on this Mac connect when PokePop is installed: Claude Code, Codex, and Cursor (pokepop connect cursor).")
+            print("Agents on this Mac connect when PokéPop is installed: Claude Code, Codex, and Cursor (pokepop connect cursor).")
             print("Agents in the cloud connect through the relay:")
             for a in AgentApp.viaRelay { print("  pokepop connect \(a.rawValue.padding(toLength: 12, withPad: " ", startingAt: 0)) \(a == .other ? "any other agent that can add an MCP server" : a == .claude ? "Claude on the web and in the Claude apps" : a.name)") }
             return
         }
         guard let agent = AgentApp.viaRelay.first(where: { $0.rawValue == name.lowercased() }) else {
-            fail("PokePop does not know an agent called \(name). Run pokepop connect to see them, or use: pokepop connect other")
+            fail("PokéPop does not know an agent called \(name). Run pokepop connect to see them, or use: pokepop connect other")
         }
         let done = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var result: Result<Config, Error>!
@@ -152,7 +152,7 @@ enum Relay {
             print(String(decoding: try! JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), as: UTF8.self))
             return
         }
-        var out = ["\(agent.name) can now report to PokePop.", ""]
+        var out = ["\(agent.name) can now report to PokéPop.", ""]
         if setsItselfUp(agent) {
             out += ["Send \(agent.name) this message. It connects the link itself:", "", message, ""]
             if let steps { out += [steps, ""] }
@@ -160,7 +160,7 @@ enum Relay {
             out += ["1. \(steps ?? "In the agent's settings, add a remote MCP server with this link. No sign-in is needed.")", "   \(link)", "",
                     "2. Then send \(agent.name) this message:", "", message, ""]
         }
-        out += ["\(agent.name) appears in the companion's list when its first report arrives (PokePop must be running).",
+        out += ["\(agent.name) appears in the companion's list when its first report arrives (PokéPop must be running).",
                 "It shows what \(agent.name) is doing; approvals still happen in \(agent.name).",
                 "Reports pass through \(c.relay) and are deleted once your Mac has them: \(c.relay)/privacy"]
         print(out.joined(separator: "\n"))

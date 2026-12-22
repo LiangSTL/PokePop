@@ -55,21 +55,42 @@ public enum Catalog {
     }
     private static let names = all.map { normalized($0.name) }
     private static let ids = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+    /// Its species' names in other languages, and the words that describe it (types, colour, shape, size...).
+    private static let described: [(names: [String], words: Set<String>)] = all.map { c in
+        let t = Traits.of(c)
+        return ((t?.names.values).map { $0.map(normalized) } ?? [], t?.words ?? [])
+    }
+    private static let vocabulary = described.reduce(into: Set<String>()) { $0.formUnion($1.words) }
     public static func companion(_ input: String) -> Companion? {
         let key = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if let n = Int(key), (1...9999).contains(n) { return ids[String(format: "%04d", n)] }
         let id = aliases[key] ?? key
         if let c = ids[id] { return c }
-        return names.firstIndex(of: normalized(key)).map { all[$0] }
+        let wanted = normalized(key)
+        if let i = names.firstIndex(of: wanted) { return all[i] }
+        // A name in another language means the species itself, not one of its forms.
+        return described.firstIndex { $0.names.contains(wanted) }.flatMap { ids[String(all[$0].id.prefix(4))] }
     }
 
+    /// Searches names in any language, Pokédex numbers, and words that describe it: a type ("fire"), a colour ("pink"),
+    /// a shape ("quadruped", "wings"), a habitat ("sea"), a size ("tiny" to "huge"), its category ("mouse") or
+    /// "legendary". Every word must match. Matches by name come first.
     public static func find(_ query: String, limit: Int = 12) -> [Companion] {
         let exact = companion(query)
-        let words = normalized(query).split(separator: " ")
+        let words = normalized(query).split(separator: " ").map(String.init)
         guard !words.isEmpty else { return [] }
-        let matches = zip(all, names).filter { c, name in
-            words.allSatisfy { name.contains($0) || c.id.contains($0) }
-        }.map(\.0)
+        var byName: [Companion] = [], byTrait: [Companion] = []
+        for (i, c) in all.enumerated() {
+            let d = described[i]
+            let named = words.allSatisfy { w in names[i].contains(w) || c.id.contains(w) || d.names.contains { $0.contains(w) } }
+            if named { byName.append(c); continue }
+            // A description finds species; their forms are found by name ("Vulpix Alola").
+            guard c.id.count == 4 else { continue }
+            if words.allSatisfy({ w in names[i].contains(w) || d.names.contains { $0.contains(w) } || d.words.contains(w) }) { byTrait.append(c) }
+        }
+        // "ghost" means ghost types before Arceus's Ghost form.
+        let describing = words.allSatisfy(vocabulary.contains)
+        let matches = describing ? byTrait + byName : byName + byTrait
         let sorted = exact.map { c in [c] + matches.filter { $0.id != c.id } } ?? matches
         return Array(sorted.prefix(max(0, limit)))
     }

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Lets cloud agents tell PokePop on your Mac what they are doing.",
+  "description": "Lets cloud agents tell PokéPop on your Mac what they are doing.",
   "license": "MIT",
   "engines": { "node": ">=20" },
   "scripts": { "start": "node server.mjs", "test": "node --test" },

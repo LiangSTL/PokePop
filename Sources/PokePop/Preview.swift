@@ -16,7 +16,7 @@ private struct PreviewFrame: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("PokePop").font(.system(size: 22, weight: .bold, design: .rounded))
+                Text("PokéPop").font(.system(size: 22, weight: .bold, design: .rounded))
                 Spacer()
                 Text(label).font(.system(size: 17, weight: .semibold))
             }.padding(.horizontal, 14)

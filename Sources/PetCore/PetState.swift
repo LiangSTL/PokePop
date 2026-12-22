@@ -14,18 +14,21 @@ public enum SessionStatus: Equatable {
 public enum AgentApp: String, Equatable, Sendable, CaseIterable {
     case claude, codex, cursor
     /// Agents that run elsewhere and report through the relay. They show what they do; they cannot ask for approvals.
-    case muse, grokbot, chatgpt, gemini, manus, perplexity, other
+    case muse, grokbot, hermes, openclaw, chatgpt, gemini, manus, poke, hark, instinct, wabi, perplexity, lindy, genspark, copilot, turnstone, other
     /// Set by the pet from the process that sent the event, never by the event itself.
     public static let key = "pokepop_app"
     public var name: String {
         switch self {
         case .claude: "Claude"; case .codex: "Codex"; case .cursor: "Cursor"
         case .muse: "Muse"; case .grokbot: "Grok Bot"; case .chatgpt: "ChatGPT"; case .gemini: "Gemini"
-        case .manus: "Manus"; case .perplexity: "Perplexity"; case .other: "Agent"
+        case .hermes: "Hermes"; case .openclaw: "OpenClaw"; case .manus: "Manus"; case .poke: "Poke"; case .hark: "Hark"
+        case .instinct: "Instinct"; case .wabi: "Wabi"; case .perplexity: "Perplexity"; case .lindy: "Lindy"; case .genspark: "Genspark"
+        case .copilot: "Copilot"; case .turnstone: "Turnstone"; case .other: "Agent"
         }
     }
     /// Agents that can connect through the relay, as `pokepop connect` names them. Claude here means claude.ai and the Claude apps.
-    public static let viaRelay: [AgentApp] = [.muse, .grokbot, .chatgpt, .claude, .gemini, .manus, .perplexity, .other]
+    public static let viaRelay: [AgentApp] = [.muse, .grokbot, .hermes, .openclaw, .chatgpt, .claude, .gemini, .manus, .poke, .hark,
+                                              .instinct, .wabi, .perplexity, .lindy, .genspark, .copilot, .turnstone, .other]
     /// Turns the name in a relay link into an agent; anything unknown is shown as a plain agent.
     public init(relayName: String) { self = Self.viaRelay.first { $0.rawValue == relayName } ?? .other }
 }
@@ -91,6 +94,8 @@ public struct PetState {
         let cwd = e["cwd"] as? String ?? ""
         var s = sessions[id] ?? Session(id: id, project: "", changedAt: now, lastEventAt: now)
         if s.project.isEmpty { s.project = cwd.isEmpty ? "Untitled" : (cwd as NSString).lastPathComponent }
+        // The chat's own name, when the agent has one, says more than the folder it runs in.
+        if let title = e["session_title"] as? String, !title.isEmpty { s.project = title }
         if let app = (e[AgentApp.key] as? String).flatMap(AgentApp.init) { s.app = app }
         else if e["cursor_version"] != nil { s.app = .cursor } // so the answer is in a form Cursor reads
         s.lastEventAt = now
@@ -153,7 +158,7 @@ public struct PetState {
         let body: [String: Any]
         switch (app, how) {
         case (.cursor, .allowed): body = ["permission": "allow"]
-        case (.cursor, .denied): body = ["permission": "deny", "user_message": "Denied from PokePop.",
+        case (.cursor, .denied): body = ["permission": "deny", "user_message": "Denied from PokéPop.",
                                          "agent_message": "The user denied this from the desktop pet."]
         case (.cursor, .deferred): body = ["permission": "ask"] // Cursor asks in its own window
         case (_, .allowed): body = ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": ["behavior": "allow"]]]
@@ -210,8 +215,13 @@ public struct PetState {
 
     /// Sessions that were killed never say goodbye.
     public mutating func forgetOld(now: Date = Date()) {
-        for (id, s) in sessions where now.timeIntervalSince(s.lastEventAt) > Self.forgetAfter && !approvals.contains(where: { $0.sessionID == id }) {
-            sessions[id] = nil
+        for id in old(now: now) { sessions[id] = nil }
+    }
+
+    /// Sessions quiet for long enough to forget. Checked first, so a timer can leave the state alone when there are none.
+    public func old(now: Date = Date()) -> [String] {
+        sessions.compactMap { id, s in
+            now.timeIntervalSince(s.lastEventAt) > Self.forgetAfter && !approvals.contains(where: { $0.sessionID == id }) ? id : nil
         }
     }
 

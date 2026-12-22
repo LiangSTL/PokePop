@@ -1,11 +1,13 @@
 import Foundation
 import CryptoKit
 
-/// Experience and evolution. Points come only from work an agent really did, and one day can give only so many,
+/// Experience and evolution. Points come only from work an agent really did, and one day can give each Pokémon only so many,
 /// so nobody can grow a companion faster than a person who uses their agents a lot every day.
 public struct Growth: Codable, Equatable {
     public static let dailyCap = 300
     public static let perTurn = 10, perMinute = 1, maxMinutes = 30, perApproval = 2, firstSessionOfDay = 5
+    /// An egg hatches only after this long on the desktop, as well as at its level, so there is time to meet it first.
+    public static let incubation: TimeInterval = 10 * 60
     /// A clock set back further than this earns nothing until real time catches up.
     static let clockSlack: TimeInterval = 10 * 60
 
@@ -15,14 +17,17 @@ public struct Growth: Codable, Equatable {
     public private(set) var agreed: [String: Int] = [:]
     /// The exact Pokémon the person chose for each line, so a line that splits or a special form comes back as it was.
     public private(set) var picked: [String: String] = [:]
+    /// When each new line's egg first appeared. Lines from before this existed have none and hatch by level alone.
+    public private(set) var laid: [String: Date] = [:]
     private(set) var day = ""
-    public private(set) var earnedToday = 0
+    /// Points earned today, per line: each Pokémon has its own daily limit, so switching never leaves the new one with nothing.
+    public private(set) var earnedToday: [String: Int] = [:]
     private(set) var lastSeen = Date.distantPast
     private(set) var greeted = ""
     /// When each session's turn began. Not saved: a turn that spans a restart earns only its base points.
     private var started: [String: Date] = [:]
 
-    enum CodingKeys: String, CodingKey { case points, agreed, picked, day, earnedToday, lastSeen, greeted }
+    enum CodingKeys: String, CodingKey { case points, agreed, picked, laid, day, earnedToday, lastSeen, greeted }
 
     public init() {}
 
@@ -31,8 +36,11 @@ public struct Growth: Codable, Equatable {
         points = try c.decode([String: Int].self, forKey: .points)
         agreed = try c.decodeIfPresent([String: Int].self, forKey: .agreed) ?? [:]
         picked = try c.decodeIfPresent([String: String].self, forKey: .picked) ?? [:]
+        laid = try c.decodeIfPresent([String: Date].self, forKey: .laid) ?? [:]
         day = try c.decode(String.self, forKey: .day)
-        earnedToday = try c.decode(Int.self, forKey: .earnedToday)
+        // Saved before each line had its own limit, today's single total says nothing about which Pokémon earned it.
+        // Counting it against every line would leave a newly chosen one unable to grow, so each starts the day afresh.
+        earnedToday = (try? c.decode([String: Int].self, forKey: .earnedToday)) ?? [:]
         lastSeen = try c.decode(Date.self, forKey: .lastSeen)
         greeted = try c.decode(String.self, forKey: .greeted)
     }
@@ -58,14 +66,27 @@ public struct Growth: Codable, Equatable {
 
     public func points(_ line: String) -> Int { points[line] ?? 0 }
     public func level(_ line: String) -> Int { Self.level(points: points(line)) }
-    /// The stage its level allows, whether or not the person has agreed to it yet.
-    public func grownStage(_ line: String, stages: Int) -> Int { Self.stage(level: level(line), stages: stages) }
-    /// The stage it is at: hatched once its level allows, and evolved no further than the person agreed.
-    public func stage(_ line: String, stages: Int) -> Int { min(grownStage(line, stages: stages), max(1, agreed[line] ?? 1)) }
+    /// The stage its level allows, whether or not the person has agreed to it yet. An egg also waits out its incubation.
+    public func grownStage(_ line: String, stages: Int, now: Date = Date()) -> Int {
+        let s = Self.stage(level: level(line), stages: stages)
+        return s > 0 && now < (hatchesAt(line) ?? .distantPast) ? 0 : s
+    }
+    /// The stage it is at: hatched once its level and time allow, and evolved no further than the person agreed.
+    public func stage(_ line: String, stages: Int, now: Date = Date()) -> Int {
+        min(grownStage(line, stages: stages, now: now), max(1, agreed[line] ?? 1))
+    }
     /// True when it could evolve and is waiting for the person.
-    public func isReady(_ line: String, stages: Int) -> Bool { grownStage(line, stages: stages) > stage(line, stages: stages) }
+    public func isReady(_ line: String, stages: Int, now: Date = Date()) -> Bool {
+        grownStage(line, stages: stages, now: now) > stage(line, stages: stages, now: now)
+    }
+    /// The earliest moment this line's egg can hatch, or nil when time does not hold it back.
+    public func hatchesAt(_ line: String) -> Date? { laid[line].map { $0.addingTimeInterval(Self.incubation) } }
 
-    public mutating func pick(_ id: String, for line: String) { picked[line] = id }
+    /// A line seen for the first time starts as a new egg, laid now.
+    public mutating func pick(_ id: String, for line: String, now: Date = Date()) {
+        if picked[line] == nil, points[line] == nil, laid[line] == nil { laid[line] = now }
+        picked[line] = id
+    }
     /// Every line this person has raised or chosen, most points first.
     public var lines: [String] { Set(points.keys).union(picked.keys).sorted { (points($0), $1) > (points($1), $0) } }
 
@@ -80,11 +101,13 @@ public struct Growth: Codable, Equatable {
         let l = level(line), next = Self.points(forLevel: l + 1)
         return (next - points(line), next - Self.points(forLevel: l))
     }
-    /// Points earned today so far.
-    public func earned(on now: Date = Date(), calendar: Calendar = .current) -> Int { day == Self.dayKey(now, calendar) ? earnedToday : 0 }
-    /// True once today's points are all earned.
-    public func isResting(now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        day == Self.dayKey(now, calendar) && earnedToday >= Self.dailyCap
+    /// Points this line earned today so far.
+    public func earned(_ line: String, on now: Date = Date(), calendar: Calendar = .current) -> Int {
+        day == Self.dayKey(now, calendar) ? earnedToday[line, default: 0] : 0
+    }
+    /// True once this line has earned all of today's points.
+    public func isResting(_ line: String, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        earned(line, on: now, calendar: calendar) >= Self.dailyCap
     }
 
     /// Points for one hook event that came from a real agent. Returns what was given.
@@ -121,10 +144,10 @@ public struct Growth: Codable, Equatable {
     mutating func earn(_ n: Int, for line: String, now: Date, calendar: Calendar) -> Int {
         guard n > 0, now >= lastSeen.addingTimeInterval(-Self.clockSlack) else { return 0 }
         let today = Self.dayKey(now, calendar)
-        if today > day { day = today; earnedToday = 0 }
+        if today > day { day = today; earnedToday = [:] }
         lastSeen = max(lastSeen, now)
-        let given = max(0, min(n, Self.dailyCap - earnedToday))
-        earnedToday += given
+        let given = max(0, min(n, Self.dailyCap - earnedToday[line, default: 0]))
+        earnedToday[line, default: 0] += given
         points[line, default: 0] += given
         return given
     }

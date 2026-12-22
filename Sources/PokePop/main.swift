@@ -18,7 +18,9 @@ final class PetHost: NSHostingView<PetView> {
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     let model: PetModel
-    init(companion: Companion) { model = PetModel(companion: companion) }
+    init(companion: Companion, unchosen: Bool = false, incubates: Bool = true) {
+        model = PetModel(companion: companion, unchosen: unchosen, incubates: incubates)
+    }
     var panel: PetPanel!
     var server: HookServer!
     var timer: Timer?
@@ -37,9 +39,9 @@ final class PetHost: NSHostingView<PetView> {
         }
         do { try server.start() } catch HookServer.Failure.alreadyRunning {
             // Starting it again is also how to wake a sleeping companion early.
-            print(wakeRunning() ? "PokePop is already running, and it is awake and on the desktop now." : "PokePop is already running."); exit(0)
+            print(wakeRunning() ? "PokéPop is already running, and it is awake and on the desktop now." : "PokéPop is already running."); exit(0)
         } catch {
-            FileHandle.standardError.write(Data("PokePop could not start: \(error)\n".utf8)); exit(1)
+            FileHandle.standardError.write(Data("PokéPop could not start: \(error)\n".utf8)); exit(1)
         }
         panel = PetPanel(contentRect: .init(origin: .zero, size: PetView.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -61,8 +63,9 @@ final class PetHost: NSHostingView<PetView> {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.settle() }
         }
-        panel.orderFrontRegardless()
-        sleeping = model.$awayUntil.combineLatest(model.$away).map { until, how in until != nil && how == .hidden }
+        if !model.unchosen { panel.orderFrontRegardless() }
+        // Off the desktop while hidden, and until a Pokémon is chosen: the egg appears only once there is one.
+        sleeping = model.$awayUntil.combineLatest(model.$away, model.$unchosen).map { until, how, unchosen in unchosen || (until != nil && how == .hidden) }
             .removeDuplicates().sink { [weak self] hidden in
                 guard let panel = self?.panel else { return }
                 if hidden { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
@@ -78,6 +81,7 @@ final class PetHost: NSHostingView<PetView> {
     }
     /// Wakes it or brings it back, and makes sure it is on a screen the person can see.
     func summon() {
+        if model.unchosen { showPicker(); return }
         model.wake()
         panel.orderFrontRegardless()
         settle()
@@ -134,7 +138,12 @@ final class PetHost: NSHostingView<PetView> {
 func fail(_ m: String) -> Never { FileHandle.standardError.write(Data((m + "\n").utf8)); exit(1) }
 
 extension Companion {
-    var description: String { "\(id)  \(name)" + (hasSprite ? "" : " (portrait only)") }
+    var description: String {
+        let about = Traits.of(self).map { t in
+            [t.types.joined(separator: "/"), t.color, t.size, t.category].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+        return "\(id)  \(name)" + (hasSprite ? "" : " (portrait only)") + (about.map { $0.isEmpty ? "" : "  (\($0))" } ?? "")
+    }
 }
 
 struct Sheet: View {
@@ -168,8 +177,10 @@ pokepop wake                 Wake a sleeping companion, or bring a hidden one ba
 pokepop connect cursor       Show Cursor's agent on the companion (disconnect cursor undoes it)
 pokepop connect <agent>      Connect an agent in the cloud, such as muse or grokbot (pokepop connect lists them)
 pokepop disconnect cloud     Disconnect every cloud agent and delete their mailbox on the relay
-pokepop list [--json]        Show every companion
-pokepop find "<words>"       Search names, forms and Pokédex numbers
+pokepop list [--json]        Show every companion; --json adds what each is like
+pokepop find "<words>" [--json]
+                             Search names in any language, Pokédex numbers, types, colours, shapes,
+                             habitats, sizes and categories, for example: find "small pink fairy"
 pokepop credits <name>       Show artists, source records and license paths
 pokepop choose <name>        Switch companion, even while it is running
 pokepop growth               Show the level of every line you have raised
@@ -193,13 +204,22 @@ pokepop moods <name> <file.png>       Draw every mood of one companion
         item.autosaveName = "PokePop"
         super.init()
         item.button?.image = Self.ball
-        item.button?.setAccessibilityLabel("PokePop")
+        item.button?.setAccessibilityLabel("PokéPop")
         let menu = NSMenu(); menu.delegate = self; menu.autoenablesItems = false
         item.menu = menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        if model.unchosen {
+            let header = NSMenuItem(title: "No Pokémon yet", action: nil, keyEquivalent: ""); header.isEnabled = false
+            menu.addItem(header)
+            menu.addItem(.separator())
+            menu.addItem(action("Choose a Pokémon…") { [summon] in summon() })
+            menu.addItem(.separator())
+            menu.addItem(action("Quit PokéPop") { NSApp.terminate(nil) })
+            return
+        }
         let name = model.companion.name
         let status = model.isHidden ? "\(name) is hidden" : model.isAsleep ? "\(name) is asleep" : "\(name), level \(model.level)"
         let header = NSMenuItem(title: status, action: nil, keyEquivalent: ""); header.isEnabled = false
@@ -220,7 +240,7 @@ pokepop moods <name> <file.png>       Draw every mood of one companion
         let mute = action(Cry.muted ? "Turn Sounds On" : "Mute Sounds") { Cry.muted.toggle() }
         menu.addItem(mute)
         menu.addItem(.separator())
-        menu.addItem(action("Quit PokePop") { NSApp.terminate(nil) })
+        menu.addItem(action("Quit PokéPop") { NSApp.terminate(nil) })
     }
 
     private var handlers: [ObjectIdentifier: () -> Void] = [:]
@@ -310,6 +330,13 @@ enum Cursor {
     }
 }
 
+/// Companions with what each is like, for an agent choosing one from a description.
+func printJSON(_ list: [Companion]) {
+    struct Entry: Encodable { let id, name: String; let hasSprite: Bool; let traits: Traits? }
+    let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    print(String(decoding: try! e.encode(list.map { Entry(id: $0.id, name: $0.name, hasSprite: $0.hasSprite, traits: Traits.of($0)) }), as: UTF8.self))
+}
+
 /// Asks the running companion to come back to the desktop.
 func wakeRunning() -> Bool {
     let p = Process()
@@ -338,14 +365,15 @@ func wakeRunning() -> Bool {
         p.arguments = ["-sf", "--max-time", "2", "--unix-socket", socketPath, "-d", "{\"hook_event_name\":\"AgentPetStatus\"}", "http://pet/status"]
         do { try p.run() } catch { fail("Could not run curl.") }
         p.waitUntilExit()
-        if p.terminationStatus != 0 { fail("PokePop is not running. Start it with: pokepop") }
+        if p.terminationStatus != 0 { fail("PokéPop is not running. Start it with: pokepop") }
         print()
-    case "list" where a.contains("--json"):
-        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        print(String(decoding: try! e.encode(Catalog.all), as: UTF8.self))
+    case "list" where a.contains("--json"): printJSON(Catalog.all)
     case "list": for c in Catalog.all { print(c.description) }
     case "find" where a.count > 1:
-        for c in Catalog.find(a.dropFirst().joined(separator: " ")) { print(c.description) }
+        let json = a.contains("--json"), query = a.dropFirst().filter { $0 != "--json" }.joined(separator: " ")
+        let found = Catalog.find(query, limit: json ? 60 : 20)
+        if found.isEmpty { fail("Nothing matches \(query). Try fewer words, or another type, colour or size.") }
+        if json { printJSON(found) } else { for c in found { print(c.description) } }
     case "credits" where a.count == 2: print(who(a[1]).credits())
     case "choose" where a.count == 2:
         let c = who(a[1])
@@ -356,7 +384,8 @@ func wakeRunning() -> Bool {
             i <= l.path.count ? "\(l.companion(at: i).name) at level \(levels[i])" : "a branch you choose at level \(levels[i])"
         }
         print("\(c.name) is your companion now. Its line: egg, then " + steps.joined(separator: ", then ") + ". It only evolves when you say yes.")
-        print(stage == 0 ? "It starts as an egg." : "It is \(l.companion(at: stage).name), at level \(g.level(l.key)).")
+        print(stage == 0 ? "It starts as an egg on the desktop, and hatches after ten minutes once agents have done a little work (level 2)."
+                         : "It is \(l.companion(at: stage).name), at level \(g.level(l.key)).")
     case "growth":
         let g = GrowthStore(createKey: false).read() ?? Growth()
         let lines = g.points.keys.sorted().compactMap { Catalog.companion($0).map { Line(for: $0) } }
@@ -364,9 +393,8 @@ func wakeRunning() -> Bool {
         for l in lines {
             let stage = g.stage(l.key, stages: l.stages), c = l.companion(at: stage)
             let label = stage == 0 ? "Egg of \(l.companion(at: 1).name)" : c.name
-            print("\(label.padding(toLength: 24, withPad: " ", startingAt: 0)) level \(g.level(l.key)), stage \(stage) of \(l.stages)\(g.isReady(l.key, stages: l.stages) ? ", ready to evolve" : "")")
+            print("\(label.padding(toLength: 24, withPad: " ", startingAt: 0)) level \(g.level(l.key)), stage \(stage) of \(l.stages), today \(g.earned(l.key)) of \(Growth.dailyCap) points\(g.isReady(l.key, stages: l.stages) ? ", ready to evolve" : "")")
         }
-        print("\nToday: \(g.earned()) of \(Growth.dailyCap) points.")
     case "sheet" where a.count > 1:
         let sample = Catalog.featured.isEmpty ? Array(Catalog.all.prefix(12)) : Catalog.featured
         write(Sheet(who: a.count > 2 ? a.dropFirst(2).map(who) : sample), to: a[1])
@@ -374,6 +402,7 @@ func wakeRunning() -> Bool {
         // The original developer preview command used the previous default.
         let name = a[1] == "lampsnail" ? "0025" : a[1]
         write(MoodSheet(who: who(name)), to: a[2])
+    case "logos" where a.count == 2: LogoSheet.write(to: a[1])
     case "connect" where a.count == 2 && a[1] == "cursor": Cursor.connect(true)
     case "disconnect" where a.count == 2 && a[1] == "cursor": Cursor.connect(false)
     case "connect": Relay.command(Array(a.dropFirst()))
@@ -393,7 +422,7 @@ func wakeRunning() -> Bool {
             done.wait()
             if !ok { fail("Could not download the artwork for \(id). Check the connection and try again.") }
         }
-    case "wake": if !wakeRunning() { fail("PokePop is not running. Start it with: pokepop") }
+    case "wake": if !wakeRunning() { fail("PokéPop is not running. Start it with: pokepop") }
     case "help", "--help", "-h": print(usage)
     default: fail(usage)
     }
@@ -418,11 +447,10 @@ MainActor.assumeIsolated {
     }
     app.setActivationPolicy(.accessory)
     guard let chosen = Choice.load() else { print(missingLibrary); exit(0) }
-    guard SpriteArt.load(chosen).frame(SpriteMotion(.idle, elapsed: 0), expression: "Normal") != nil else {
-        print("Missing art for \(chosen.name). Check SpriteCollab or choose another Pokémon.")
-        exit(0)
-    }
-    let d = AppDelegate(companion: chosen)
+    // Until someone chooses, it runs off the desktop and shows nothing; the agent or the menu bar does the choosing.
+    let unchosen = !testing && Choice.saved() == nil
+    // Artwork that is not on this Mac yet downloads the first time it is shown, so a new choice never stops it starting.
+    let d = AppDelegate(companion: chosen, unchosen: unchosen, incubates: !testing)
     app.delegate = d
     #if DEBUG
     if testing { Task { args[0] == "selftest" ? await selfTest(d, out: args[1]) : await recordDemo(d, out: args[1]) } }

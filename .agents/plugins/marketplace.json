@@ -1,7 +1,7 @@
 {
   "name": "pokepop",
   "interface": {
-    "displayName": "PokePop"
+    "displayName": "PokéPop"
   },
   "plugins": [
     {

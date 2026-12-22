@@ -11,4 +11,4 @@ if (process.env.DATABASE_URL) {
 }
 const relay = createRelay({ store, publicURL: process.env.PUBLIC_URL ?? "", log: (...a) => console.error(...a) });
 const port = Number(process.env.PORT ?? 8787);
-http.createServer((req, res) => relay(req, res)).listen(port, () => console.log(`PokePop relay on http://localhost:${port}/pokepop`));
+http.createServer((req, res) => relay(req, res)).listen(port, () => console.log(`PokéPop relay on http://localhost:${port}/pokepop`));

@@ -14,10 +14,19 @@ import PetCore
         v.cacheDisplay(in: v.bounds, to: r)
         try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out + "/" + name + ".png"))
     }
-    func mouse(_ t: NSEvent.EventType, _ p: NSPoint) {
-        d.panel.sendEvent(NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: d.panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+    func event(_ t: NSEvent.EventType, _ p: NSPoint, clicks: Int = 1) -> NSEvent {
+        NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: d.panel.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
     }
+    func mouse(_ t: NSEvent.EventType, _ p: NSPoint) { d.panel.sendEvent(event(t, p)) }
     func click(_ p: NSPoint) async { mouse(.leftMouseDown, p); await wait(0.05); mouse(.leftMouseUp, p); await wait(0.3) }
+    /// Goes through the app's event queue, as a real double-click does, so the view can read its click count.
+    func doubleClick(_ p: NSPoint) async {
+        for n in 1...2 {
+            NSApp.postEvent(event(.leftMouseDown, p, clicks: n), atStart: false); await wait(0.05)
+            NSApp.postEvent(event(.leftMouseUp, p, clicks: n), atStart: false); await wait(0.1)
+        }
+        await wait(0.2)
+    }
     func ask(_ command: String, timeout: Int = 12) -> (Process, Pipe) {
         let p = Process(), o = Pipe()
         let body = try! JSONSerialization.data(withJSONObject: ["hook_event_name": "PermissionRequest", "session_id": "t", "cwd": "/w/api-server", "tool_name": "Bash", "tool_input": ["command": command, "dangerouslyDisableSandbox": true]])
@@ -31,11 +40,14 @@ import PetCore
         return String(decoding: x.1.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     }
     await wait(1)
+    Cry.enabled = false // the app turns cries on as it starts; the self-test stays silent
     // Drawn first: it needs nothing from the steps below.
     var cloud = PetState()
     cloud.report(.muse, .working, task: "Plan the Tokyo trip")
     cloud.report(.grokbot, .needsYou, task: "Pick between two hotels")
     cloud.report(.chatgpt, .done, task: "Summarise the quarterly report")
+    cloud.report(.openclaw, .working, task: "Sort this week's receipts")
+    cloud.report(.hermes, .failed, task: "Book the dentist")
     cloud.apply(["session_id": "a", "cwd": "/w/weather-app", AgentApp.key: "claude", "hook_event_name": "UserPromptSubmit", "prompt": "Add a five-day forecast"])
     write(Card(width: 284, speaker: "Lv. \(d.model.level)") {
               VStack(spacing: 4) { ForEach(cloud.ordered) { SessionRow(session: $0) } }
@@ -64,6 +76,9 @@ import PetCore
     check(!d.model.listOpen, "dragging does not open the list")
     await click(body); check(d.model.listOpen, "a click opens the list"); picture("list")
     await click(body); check(!d.model.listOpen, "a second click closes it")
+    await doubleClick(body)
+    check(!d.model.listOpen && d.model.cheerUntil > Date(), "a double-click makes it hop and leaves the list closed")
+    await wait(1.2)
 
     var q = ask("npm run build"); await wait(0.35)
     check(d.model.state.approvals.count == 1, "a request shows a card")
@@ -189,6 +204,14 @@ import PetCore
           }
             .padding(24).background(Color(red: 0.91, green: 0.96, blue: 1)).environment(\.colorScheme, .light),
           to: out + "/sessions.png")
+    // Idle sessions fold into one line under the ones that need looking at.
+    var quiet = several
+    for (id, project) in [("e", "garden-planner"), ("f", "budget-sheet"), ("g", "photo-sorter")] {
+        quiet.apply(["session_id": id, "cwd": "/w/" + project, AgentApp.key: "claude", "hook_event_name": "SessionStart"])
+    }
+    write(SessionList(speaker: "Lv. \(m.level)", sessions: quiet.ordered, open: { _ in }, header: GrowthHeader(model: m), frozen: true)
+            .padding(24).background(Color(red: 0.91, green: 0.96, blue: 1)).environment(\.colorScheme, .light),
+          to: out + "/sessions-idle.png")
     if m.listOpen { await click(body) }
 
     await drag(to: NSPoint(x: screen.maxX + 500, y: screen.maxY - 150), from: body)

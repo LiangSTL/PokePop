@@ -1,18 +1,28 @@
-# PokePop
+# PokéPop
 
 **Your agents work. Your Pokémon evolves.**
 
-A pixel Pokémon that lives on your Mac desktop and keeps watch over Claude Code, Codex and Cursor. See what every agent is doing, answer their requests without switching windows, and raise your Pokémon from an egg as you build.
+<a href="https://x.com/liang_song_"><img src="https://img.shields.io/badge/Made_by_Liang-%40liang__song__-17452e?logo=x&logoColor=white&labelColor=000000" alt="Made by Liang, @liang_song_ on X"></a>
+
+Choose your Pokémon from almost a thousand, and it lives on your Mac desktop, keeping watch over Claude Code, Codex, Cursor and cloud agents like Muse and Grok Bot. See what every agent is doing, answer their requests without switching windows, and raise your Pokémon from an egg as you build.
 
 <a href="docs/demo.mp4"><img src="docs/demo.gif" width="100%" alt="An egg hatches into Pichu on a Mac desktop. Pichu acts out a Claude Code task, shows a permission request that is allowed with one click, lists sessions from Claude Code, Codex and Cursor, celebrates when they finish, and asks before evolving into Pikachu."></a>
 
 <sub>Demo with made-up agent events. Growth that takes weeks is sped up to seconds. <a href="docs/demo.mp4">Watch it with sound</a>.</sub>
 
+## Choose your Pokémon
+
+<img src="docs/choose.png" width="520" alt="Twelve of the Pokémon you can choose: Pikachu, Bulbasaur, Charmander, Squirtle, Eevee, Gengar, Snorlax, Treecko, Gardevoir, Lucario, Mimikyu and Sprigatito.">
+
+988 Pokémon from every region, with more than 3,000 forms and shinies. Tell your agent a name, in any language, or what it should be like ("something small and fiery", "a sleepy one that's huge"), and it finds a few that fit: it knows every Pokémon's types, colour, shape, size and Pokédex category. Your choice starts as an egg on your desktop.
+
+Every Pokémon you raise keeps its own level, so you can change your mind any time: right-click and pick **Hatch a New Pokémon…** to search by name, type, colour or Pokédex number, and **My Pokémon** brings any of them back.
+
 ## Get it
 
 Ask your coding agent:
 
-> Set up PokePop from github.com/LiangSTL/PokePop
+> Set up PokéPop from github.com/LiangSTL/PokePop
 
 Or paste this into Terminal:
 
@@ -45,27 +55,27 @@ When several agents are busy, whatever needs you comes first. It cries too, soft
 
 When an agent wants to run something, the whole request appears in a dialogue box above your Pokémon, exactly as the agent sent it, flags and all. Choose **Allow once** or **Deny**, or **Open Claude** to answer in the agent's own window instead.
 
-PokePop never answers for you. Nothing runs until you click, and if PokePop isn't running, your agents ask you the usual way.
+PokéPop never answers for you. Nothing runs until you click, and if PokéPop isn't running, your agents ask you the usual way.
 
 - **Claude Code and Codex**: the requests they would have asked you anyway come to your Pokémon.
-- **Cursor**: while PokePop is running, every shell command and MCP tool call waits for your answer on your Pokémon.
+- **Cursor**: while PokéPop is running, every shell command and MCP tool call waits for your answer on your Pokémon.
 - **Questions**: when an agent asks you something, your Pokémon lets you know. You answer it in the agent.
 
 ## One companion. All your agents.
 
 <img src="docs/sessions.png" width="440" alt="Pikachu's session list at level 10: portfolio-site in Cursor needs approval, recipe-box in Codex is running a command, weather-app in Claude Code is finished, each with the task it was given.">
 
-One Pokémon looks after every session. Click it to see them all: which agent, which project, what you asked for, and whether it is working, waiting on you, stopped on an error or finished. Whatever needs you sits at the top.
+One Pokémon looks after every session. Click it to see them all: which agent, which project, what you asked for, and whether it is working, waiting on you, stopped on an error or finished. Whatever needs you sits at the top, and idle sessions fold into one line.
 
-Apart from answering requests, you reply to your agents where you always do. PokePop just makes sure you know when to.
+Apart from answering requests, you reply to your agents where you always do. PokéPop just makes sure you know when to.
 
 ## Grow as you build
 
 Every adventure starts with an egg.
 
-It hatches once your agents finish their first real piece of work. From then on, every finished task, every minute of work and every request you answer earns experience. Your Pokémon levels up alongside your projects, and when it is ready to evolve, it asks first. Say **Evolve**, or **Not now** and it asks again at the next level.
+Tell your agent which Pokémon you want, by name or by what it should be like, and its egg appears. It hatches ten minutes later, once your agents have finished a little real work. From then on, every finished task, every minute of work and every request you answer earns experience. Your Pokémon levels up alongside your projects, and when it is ready to evolve, it asks first. Say **Evolve**, or **Not now** and it asks again at the next level.
 
-Some lines branch and let you choose, like Eevee's. Some never evolve, like Tauros. Only work your agents really do counts, up to a daily limit, so there is no clicking your way to Charizard: it is at least 18 days of real work away.
+Some lines branch and let you choose, like Eevee's. Some never evolve, like Tauros. Only work your agents really do counts, up to a daily limit for each Pokémon, so there is no clicking your way to Charizard: it is at least 18 days of real work away.
 
 The numbers are in [Growing up](#growing-up).
 
@@ -73,9 +83,7 @@ The numbers are in [Growing up](#growing-up).
 
 <img src="docs/skins.png" width="640" alt="The same Pikachu level card in eight dialogue frames: Pure White, Kanto, Hoenn, Sinnoh, Unova, Alola, Galar and Paldea.">
 
-Choose from more than a thousand Pokémon and forms. Right-click and pick **Hatch a New Pokémon…** to search by name, form or Pokédex number, or ask your agent for "something small and fiery". Every Pokémon you raise keeps its own level, and **My Pokémon** brings any of them back.
-
-Then pick the dialogue frame you grew up with. There are eight, from Kanto to Paldea.
+Pick the dialogue frame you grew up with. There are eight: Pure White, and one for each region from Kanto to Paldea.
 
 ## Works with
 
@@ -84,19 +92,22 @@ Then pick the dialogue frame you grew up with. There are eight, from Kanto to Pa
 | Claude Code | Yes | Requests Claude Code would ask you |
 | Codex, in the CLI and the ChatGPT app | Yes | Requests Codex would ask you |
 | Cursor (Finder may call it Grok Build) | Yes | Every shell command and MCP tool call |
-| Muse, Grok Bot, ChatGPT, Claude, Gemini, Manus, Perplexity, and other agents that can use an MCP server | Yes, through the relay | No, they ask in their own apps |
+| Muse, Grok Bot, Hermes, OpenClaw, ChatGPT, Claude, Gemini, Manus, Poke, Hark, Instinct, Wabi, Perplexity, Lindy, Genspark, Copilot, Turnstone, and any other agent that can use an MCP server | Yes, through the relay | No, they ask in their own apps |
 
 Sessions you start after installing show up.
 
-Agents that run in the cloud cannot reach your Mac, so they report to a small relay over MCP and your Pokémon collects their reports. Run `pokepop connect` to see them, then `pokepop connect muse` (or `grokbot`, `chatgpt`...): it prints one message to send the agent. Muse and Grok Bot connect themselves from that message; ChatGPT, Claude and Perplexity need the link added as a custom connector first. Cloud agents earn no experience. `pokepop disconnect cloud` undoes it.
+<img src="docs/agents.png" width="680" alt="The agents PokéPop knows, each with its logo">
+
+Agents that run in the cloud cannot reach your Mac, so they report to a small relay over MCP and your Pokémon collects their reports. Run `pokepop connect` to see them, then `pokepop connect muse` (or `grokbot`, `chatgpt`...): it prints one message to send the agent. Most agents connect themselves from that message (tested with Muse and Grok Bot); ChatGPT, Claude and Perplexity need the link added as a custom connector first. Cloud agents earn no experience. `pokepop disconnect cloud` undoes it.
 
 ## Install options
 
-- **Ask your agent.** It follows [SETUP.md](SETUP.md): it checks which agents you have, asks you once, installs, and shows it working.
-- **Terminal.** The line above downloads a ready-made build (no Xcode needed), connects your agents, and starts your Pokémon now and at login.
+- **Ask your agent.** It follows [SETUP.md](SETUP.md): it asks which Pokémon you want, installs, shows you its egg, then asks which agents you use and connects them.
+- **Terminal.** The line above downloads a ready-made build (no Xcode needed), connects your agents, and starts PokéPop now and at login. Then choose your Pokémon: tell your agent, or click the Poké Ball in the menu bar.
 - **Only some agents:** `curl -fsSL … | sh -s -- --claude --codex` (also `--cursor`).
+- **No agents yet:** `--no-agents` installs only PokéPop; run it again with agent flags later.
 - **Not at login:** add `--no-login`.
-- **Codex hooks:** Codex runs new hooks only after you trust them, and PokePop never does that for you. If the ChatGPT app is installed, the installer opens its settings: search "Hooks" and trust PokePop. In the Codex CLI, type `/hooks`.
+- **Codex hooks:** Codex runs new hooks only after you trust them, and PokéPop never does that for you. The installer opens Codex in a Terminal window, where Codex asks to review the new hooks: press 2, Trust all and continue.
 - **Update:** run the same line again.
 - **Remove:** `sh ~/.pokepop/uninstall.sh`
 
@@ -111,7 +122,7 @@ Agents that run in the cloud cannot reach your Mac, so they report to a small re
 
       pokepop status        # every session
       pokepop wake          # bring it back
-      pokepop find "eevee"
+      pokepop find "eevee"            # or a description: pokepop find "small pink fairy"
       pokepop choose 0143
       pokepop credits Gengar
       pokepop growth        # every line you have raised
@@ -123,30 +134,30 @@ Agents that run in the cloud cannot reach your Mac, so they report to a small re
 | Your first session of the day | 5 |
 | A finished turn | 10, plus 1 for each minute of work, up to 30 |
 | A request you answer on your Pokémon | 2 |
-| Daily limit | 300 |
+| Daily limit | 300 per Pokémon |
 
 Interrupted or failed turns earn nothing.
 
 | Line | Hatches | Then |
 |---|---|---|
-| Three stages, like Charmander | level 2 | second stage at level 10, third at level 20 |
-| Two stages, like Cubone | level 2 | second stage at level 15 |
-| One stage, like Tauros | level 2 | levels only |
+| Three stages, like Charmander | level 2, after 10 minutes | second stage at level 10, third at level 20 |
+| Two stages, like Cubone | level 2, after 10 minutes | second stage at level 15 |
+| One stage, like Tauros | level 2, after 10 minutes | levels only |
 
 Only events that a real agent process sent count, never anything typed by hand or played by the demo. Progress is signed with a key in your login keychain, so an edited save is ignored.
 
 ## Privacy and security
 
-- Agents send events to PokePop through a socket in `~/.pokepop`. Sessions stay in memory on your Mac.
-- If PokePop isn't running, the hook returns at once and your agent carries on as before.
+- Agents send events to PokéPop through a socket in `~/.pokepop`. Sessions stay in memory on your Mac.
+- If PokéPop isn't running, the hook returns at once and your agent carries on as before.
 - Every request is shown in full, and nothing is approved without your click.
 - Only if you connect a cloud agent: its reports (the agent's name, a status and the task in a few words) pass through the relay at liang-song.com/pokepop and are deleted as soon as your Mac collects them, or after 24 hours. Your Mac only reads from the relay; nothing there can reach your computer. See [PRIVACY.md](PRIVACY.md), or [run your own relay](relay/README.md).
-- Network use: the installer downloads PokePop from this repository's releases and evolution data from PokeAPI. Artwork comes from SpriteCollab's GitHub the first time a Pokémon is shown, and its cry from Pokémon Showdown the first time it cries. Nothing else leaves your computer.
+- Network use: the installer downloads PokéPop from this repository's releases and evolution and Pokédex data from PokeAPI. Artwork comes from SpriteCollab's GitHub the first time a Pokémon is shown, and its cry from Pokémon Showdown the first time it cries. Nothing else leaves your computer.
 - Found a problem? See [SECURITY.md](SECURITY.md).
 
 ## Artwork and license
 
-The code is under the [Apache 2.0 license](LICENSE). The artwork is not part of PokePop: it comes from [SpriteCollab](https://github.com/PMDCollab/SpriteCollab), mostly under CC BY-NC 4.0, with each record's artists and terms listed by `pokepop credits <name>` and in `~/.pokepop/SpriteCollab-master`. Evolution lines come from [PokeAPI](https://github.com/PokeAPI/pokeapi). Cries are not part of PokePop either: each is downloaded from [Pokémon Showdown](https://play.pokemonshowdown.com) when first needed and kept in `~/.pokepop/cries`. Pokémon and the original designs belong to their rights holders. PokePop is a fan project and is not affiliated with them.
+The code is under the [Apache 2.0 license](LICENSE). The artwork is not part of PokéPop: it comes from [SpriteCollab](https://github.com/PMDCollab/SpriteCollab), mostly under CC BY-NC 4.0, with each record's artists and terms listed by `pokepop credits <name>` and in `~/.pokepop/SpriteCollab-master`. Evolution lines and the traits used to search by description come from [PokeAPI](https://github.com/PokeAPI/pokeapi). Cries are not part of PokéPop either: each is downloaded from [Pokémon Showdown](https://play.pokemonshowdown.com) when first needed and kept in `~/.pokepop/cries`. Pokémon and the original designs belong to their rights holders. PokéPop is a fan project and is not affiliated with them.
 
 [Pixelify Sans](https://github.com/google/fonts/tree/main/ofl/pixelifysans) is included under the [SIL Open Font License](Sources/PokePop/Fonts/OFL.txt).
 
