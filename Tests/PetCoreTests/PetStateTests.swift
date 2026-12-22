@@ -197,4 +197,23 @@ final class PetStateTests: XCTestCase {
         XCTAssertEqual(AgentApp(relayName: "something-else"), .other)
         XCTAssertEqual(AgentApp(relayName: "claude"), .claude)
     }
+
+    func testATurnThatEndsWithAQuestionWaitsForAnAnswer() {
+        var s = PetState()
+        let base: [String: Any] = ["session_id": "q", "cwd": "/w/garden-planner"]
+        s.apply(base.merging(["hook_event_name": "UserPromptSubmit", "prompt": "plan it"]) { $1 })
+        s.apply(base.merging(["hook_event_name": "Stop", "last_assistant_message": "Two options.\n\nShould I start the big machine?\n\n- Yes: done by morning.\n- No: about ten days."]) { $1 })
+        XCTAssertEqual(s.sessions["q"]?.status, .question)
+        s.apply(base.merging(["hook_event_name": "UserPromptSubmit", "prompt": "no"]) { $1 })
+        s.apply(base.merging(["hook_event_name": "Stop", "last_assistant_message": "Done. The beds are planned."]) { $1 })
+        XCTAssertEqual(s.sessions["q"]?.status, .done)
+    }
+
+    func testOnlyTheEndOfAReplyCountsAsAQuestion() {
+        XCTAssertTrue(PetState.asks("好，就差一点：**机器开不开？** 你回一句就行。"))
+        XCTAssertFalse(PetState.asks("Why did it fail? The path was wrong.\n\nFixed it.\n\nTests pass.\n\nAll set.\n\nNothing left."))
+        XCTAssertFalse(PetState.asks("Done:\n```\nif x? { }\n```"))
+        XCTAssertFalse(PetState.asks("See https://example.com/?q=1"))
+        XCTAssertFalse(PetState.asks(nil))
+    }
 }

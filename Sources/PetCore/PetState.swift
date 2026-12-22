@@ -136,7 +136,10 @@ public struct PetState {
             }
         case "SubagentStart": if let agent { s.helpers.insert(agent) }
         case "SubagentStop": if let agent { s.helpers.remove(agent) }
-        case "Stop": s.turnActive = false; s.status = .done
+        case "Stop":
+            s.turnActive = false
+            // A turn that ends by asking the person something is waiting on them, not finished.
+            s.status = Self.asks(e["last_assistant_message"] as? String) ? .question : .done
         case "StopFailure": s.turnActive = false; s.status = .failed
         case "Interrupt": s.turnActive = false; s.status = .idle; s.helpers = []
         default: break
@@ -199,6 +202,22 @@ public struct PetState {
         let turnActive = sessions[sid]?.turnActive == true
         sessions[sid]?.status = stillAsking ? .question : turnActive ? .working(.thinking) : .idle
         sessions[sid]?.changedAt = now
+    }
+
+    /// Whether a reply ends by asking the person something: a question mark in its last few lines, outside code.
+    /// Only the end counts, so a question answered earlier in the reply does not.
+    public static func asks(_ reply: String?) -> Bool {
+        guard let reply else { return false }
+        var inCode = false
+        let lines = reply.split(separator: "\n", omittingEmptySubsequences: false).compactMap { line -> Substring? in
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { inCode.toggle(); return nil }
+            return inCode ? nil : line
+        }
+        let tail = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.suffix(4)
+        return tail.contains { line in
+            line.replacingOccurrences(of: #"`[^`]*`|https?://\S+"#, with: "", options: .regularExpression)
+                .contains { $0 == "?" || $0 == "？" }
+        }
     }
 
     /// The person has looked: finished and failed sessions go quiet.
