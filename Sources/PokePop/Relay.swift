@@ -35,6 +35,13 @@ enum Relay {
     /// Agents that add the link themselves when asked in chat. The others need it pasted into their settings first.
     static func setsItselfUp(_ agent: AgentApp) -> Bool { ![.chatgpt, .claude, .gemini, .perplexity].contains(agent) }
 
+    /// The standing rule, for agents that keep instructions for every chat in their settings.
+    static let instructions = "Whenever you work on something for me, call PokéPop's report_status: \"working\" with the task in a few words " +
+        "when you start, \"done\" when you finish, \"needs_you\" when you are waiting for me, and \"failed\" if you can't finish."
+
+    /// Agents whose memory does not carry a connector into new chats, so the rule also goes into their settings.
+    static func keepsInstructions(_ agent: AgentApp) -> Bool { [.chatgpt, .claude].contains(agent) }
+
     /// What the person sends the agent once, so it reports from then on without being reminded.
     static func message(for agent: AgentApp, link: String) -> String {
         // Agents that connect themselves often cannot run an MCP handshake, so they get one call they can copy.
@@ -43,6 +50,8 @@ enum Relay {
               "It is stateless, so one JSON POST works: " +
               #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_status","arguments":{"status":"done","task":"Connected to PokéPop"}}}"# + "\n"
             : ""
+        // The rule itself is in their settings, so the message only checks the connection.
+        if keepsInstructions(agent) { return "Call PokéPop's report_status now with \"done\" and \"Connected to PokéPop\"." }
         return add +
             "From now on, call PokéPop's report_status when you start a task (\"working\", with the task in a few words), " +
             "finish it (\"done\"), need me (\"needs_you\") or can't finish (\"failed\"). Remember this for future chats. " +
@@ -53,8 +62,23 @@ enum Relay {
     static func steps(for agent: AgentApp) -> String? {
         switch agent {
         case .muse: "Muse asks before each request to the relay; choose \"Always allow this site\" so it can report without asking."
-        case .chatgpt: "In ChatGPT, open Settings, then Apps & Connectors. Under Advanced, turn on Developer mode, then create a connector with the link and choose No authentication."
-        case .claude: "In Claude (claude.ai or the Claude app), open Settings, then Connectors, choose Add custom connector, and paste the link."
+        // ChatGPT adds custom MCP servers as plugins, on the web only, and picks plugins per message.
+        case .chatgpt: """
+            In a web browser, open chatgpt.com/plugins, choose + (Add), then Add custom MCP server. \
+            Name it PokéPop, paste the link under Connection, choose no authentication, tick "I understand and want to continue", \
+            choose Create as a plugin, then install it. It stays installed for every chat, but ChatGPT only uses a plugin when it decides to, \
+            so also open Settings, then Personalization, and add the instructions below to Custom instructions. \
+            When ChatGPT asks to use PokéPop, allow it. If a chat still does not report, type @PokéPop in it. \
+            If there is no Add custom MCP server, the ChatGPT plan or the workspace's admin does not allow custom servers.
+            """
+        // A connector switched on stays on in new chats, and in the desktop and phone apps.
+        case .claude: """
+            Open claude.ai/customize/connectors (in the Claude app: Customize, then Connectors), choose Add, then Add custom connector. \
+            Paste the link, choose Continue, name it PokéPop, set Sign-in method to No sign-in, and choose Add. \
+            Then, in a chat, open + then Connectors and switch PokéPop on: it stays on in new chats, in the desktop and phone apps too. \
+            When Claude first asks to use report_status, choose Allow always. \
+            Also add the instructions below to Claude's personal preferences in Settings, so every new chat reports.
+            """
         case .gemini: "For Gemini CLI, add it to ~/.gemini/settings.json: \"mcpServers\": { \"pokepop\": { \"httpUrl\": \"<the link>\" } }."
         case .perplexity: "In Perplexity, open Settings, then Connectors, add a custom remote connector, and paste the link."
         default: nil
@@ -155,6 +179,7 @@ enum Relay {
         if json {
             var o: [String: String] = ["agent": agent.name, "link": link, "message": message, "privacy": "\(c.relay)/privacy"]
             o["steps"] = steps
+            if keepsInstructions(agent) { o["instructions"] = instructions }
             print(String(decoding: try! JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), as: UTF8.self))
             return
         }
@@ -163,8 +188,9 @@ enum Relay {
             out += ["Send \(agent.name) this message. It connects the link itself:", "", message, ""]
             if let steps { out += [steps, ""] }
         } else {
-            out += ["1. \(steps ?? "In the agent's settings, add a remote MCP server with this link. No sign-in is needed.")", "   \(link)", "",
-                    "2. Then send \(agent.name) this message:", "", message, ""]
+            out += ["1. \(steps ?? "In the agent's settings, add a remote MCP server with this link. No sign-in is needed.")", "   \(link)", ""]
+            if keepsInstructions(agent) { out += ["   The instructions:", "", instructions, ""] }
+            out += ["2. Then send \(agent.name) this message:", "", message, ""]
         }
         out += ["\(agent.name) appears in the companion's list when its first report arrives (PokéPop must be running).",
                 "It shows what \(agent.name) is doing; approvals still happen in \(agent.name).",

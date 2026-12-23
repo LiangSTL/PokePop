@@ -39,7 +39,8 @@ Assistants that run in the cloud cannot reach this Mac, so they report through P
 | Agent | How it connects |
 |---|---|
 | Muse, Grok Bot, Hermes, OpenClaw, Manus, Poke, Hark, Instinct, Wabi, Lindy, Genspark, Copilot, Turnstone, any agent that can call a web address | The person sends it one message with the link; it connects itself. Muse asks before each request; they should choose "Always allow this site". |
-| ChatGPT, Claude (web and apps), Perplexity | The person adds the link as a custom connector in its settings, then sends it the message. |
+| ChatGPT, Claude (web and apps) | The person installs the link once (ChatGPT: as a plugin, on chatgpt.com; Claude: as a custom connector), puts the standing instructions in the agent's settings so every new chat reports, then sends a short message to check it works. |
+| Perplexity | The person adds the link as a custom connector in its settings, then sends it the message. |
 | Gemini CLI | Add the link to `~/.gemini/settings.json`, then send the message. |
 
 Reports pass through the PokéPop relay (liang-song.com/pokepop) and are deleted as soon as the Mac collects them. Say so when they pick a cloud agent. Someone who would rather not can run their own relay: see [relay/README.md](relay/README.md).
@@ -90,7 +91,14 @@ For each one, run (`pokepop connect` lists the names, for example muse, grokbot,
 ~/.pokepop/bin/pokepop connect muse --json
 ```
 
-It prints the agent's link, a `message` to send it and, for some agents, `steps` to do first. The link is the same mailbox for every agent on this Mac. Give the person, for each agent, the steps (if any) and then the message in a code block, ready to copy. Tell them it is one paste and that the agent shows up on the companion as soon as it answers. Do not paste it into their agents yourself, and do not approve the agent's requests for them.
+It prints the agent's link, a `message` to send it and, for some agents, `steps` to do first. For ChatGPT and Claude it also prints `instructions`, which go in the agent's settings. The link is the same mailbox for every agent on this Mac. Give the person, for each agent, the steps (if any) and then the message in a code block, ready to copy. Tell them it is one paste and that the agent shows up on the companion as soon as it answers.
+
+ChatGPT and Claude do not carry a connector or a message into new chats on their own, so a message alone works only in the chat it was sent in. For these two, walk the person through the `steps` one at a time and give the `instructions` as their own code block, saying where they go:
+
+- **ChatGPT:** custom MCP servers are added on chatgpt.com in a browser, under Plugins, then + and Add custom MCP server, with no authentication, then installed as a plugin. The plugin stays installed, but ChatGPT chooses plugins per message, so the `instructions` go in Settings, Personalization, Custom instructions; typing @PokéPop in a chat makes it use the plugin there. If Add custom MCP server is missing, their plan or workspace admin does not allow custom servers: say so rather than looking for a way around it.
+- **Claude:** the link goes in Customize, Connectors, Add, Add custom connector, with Sign-in method set to No sign-in. Once it is switched on in a chat (+, then Connectors), it stays on in new chats and in the desktop and phone apps. The `instructions` go in Claude's personal preferences in Settings. When Claude first asks to use `report_status`, they choose Allow always.
+
+These menus change often. If what the person sees does not match, ask them what the screen shows and follow it. Do not paste it into their agents yourself, and do not approve the agent's requests for them.
 
 When they say it is done, run `pokepop status`: the agent should be listed, usually as Finished with "Connected to PokéPop". If it is not there after a minute, ask what the agent replied; most often it needs the step again.
 

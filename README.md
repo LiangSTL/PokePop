@@ -100,7 +100,7 @@ Sessions you start after installing show up.
 
 <img src="docs/agents.png" width="680" alt="The agents PokéPop knows, each with its logo">
 
-Agents that run in the cloud cannot reach your Mac, so they report to a small relay over MCP and your Pokémon collects their reports. Run `pokepop connect` to see them, then `pokepop connect muse` (or `grokbot`, `chatgpt`...): it prints one message to send the agent. Most agents connect themselves from that message (tested with Muse and Grok Bot); ChatGPT, Claude and Perplexity need the link added as a custom connector first. Cloud agents earn no experience. `pokepop disconnect cloud` undoes it.
+Agents that run in the cloud cannot reach your Mac, so they report to a small relay over MCP and your Pokémon collects their reports. Run `pokepop connect` to see them, then `pokepop connect muse` (or `grokbot`, `chatgpt`...): it prints one message to send the agent. Most agents connect themselves from that message (tested with Muse and Grok Bot); ChatGPT, Claude and Perplexity need the link added in their settings first: in ChatGPT as a custom MCP server under Plugins, in Claude as a custom connector. For ChatGPT and Claude it also prints instructions to put in their settings, so every new chat reports, not just the one the message was sent in. Cloud agents earn no experience. `pokepop disconnect cloud` undoes it.
 
 ## Install options
 
