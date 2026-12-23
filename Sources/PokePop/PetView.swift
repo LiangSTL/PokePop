@@ -256,7 +256,16 @@ import PetCore
         if how == .deferred { openAgent(a.app, needsInput: true) }
     }
 
+    #if DEBUG
+    /// Set by the demo recording, which shows where a click on a row goes instead of opening the agent on this Mac.
+    /// The row is left unseen, so it stays in the list on camera.
+    var demoOpen: ((Session) -> Void)?
+    #endif
+
     func open(_ s: Session) {
+        #if DEBUG
+        if let show = demoOpen { show(s); return }
+        #endif
         if s.app == .claude, let host = s.hostID, let url = URL(string: "claude://code/continue?session=\(host)") {
             NSWorkspace.shared.open(url)
         } else {

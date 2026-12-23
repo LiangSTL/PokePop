@@ -85,7 +85,13 @@ enum Relay {
     }
 
     static func errorText(_ d: Data) -> String {
-        ((try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["error"] as? String) ?? String(decoding: d.prefix(200), as: UTF8.self)
+        if let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { return o["error"] as? String ?? "unexpected answer" }
+        return "a web page answered instead of the relay, so the relay is probably down"
+    }
+
+    /// The messages in an inbox answer, or nil when the answer is not the relay's.
+    static func messages(in d: Data) -> [[String: Any]]? {
+        (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["messages"] as? [[String: Any]]
     }
 
     /// Makes a mailbox on the relay, or keeps the one this Mac already has there.
@@ -93,9 +99,9 @@ enum Relay {
         let relay = relay.hasSuffix("/") ? String(relay.dropLast()) : relay
         if let c = load(), c.relay == relay {
             // Still there? A mailbox nobody checks for 90 days is removed.
-            let (code, _) = try await request(URL(string: "\(relay)/api/inbox")!, token: c.readToken)
-            if code == 200 { return c }
-            if code != 404 && code != 401 { throw Failure.refused(code, "while checking the mailbox") }
+            let (code, d) = try await request(URL(string: "\(relay)/api/inbox")!, token: c.readToken)
+            if code == 200, messages(in: d) != nil { return c }
+            if code != 404 && code != 401 { throw Failure.refused(code, errorText(d)) }
         }
         guard let url = URL(string: "\(relay)/api/mailboxes"), url.scheme == "https" || url.host == "127.0.0.1" || url.host == "localhost" else {
             throw Failure.refused(0, "the relay must be an https address")
@@ -186,9 +192,11 @@ final class RelayInbox: @unchecked Sendable {
             do {
                 let (code, d) = try await Relay.request(url, token: c.readToken, timeout: 40)
                 switch code {
-                case 200:
+                // A 200 that is not the relay's JSON (a website answering in its place while the relay is down)
+                // counts as a failure, so the pet backs off instead of asking again at once.
+                case 200 where Relay.messages(in: d) != nil:
                     pause = 2
-                    let list = (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["messages"] as? [[String: Any]] ?? []
+                    let list = Relay.messages(in: d) ?? []
                     for m in list {
                         guard let status = (m["status"] as? String).flatMap(RelayStatus.init) else { continue }
                         let agent = AgentApp(relayName: m["agent"] as? String ?? "other")

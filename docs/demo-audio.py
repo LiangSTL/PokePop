@@ -135,6 +135,12 @@ def effect(name):
     if name == "fanfare":
         return np.concatenate([seq([12, 16, 19], 0.09, duty=0.25, vol=0.5), seq([24], 0.18, duty=0.25, vol=0.5),
                                seq([19], 0.09, duty=0.25, vol=0.5), seq([24], 0.4, duty=0.25, vol=0.5)])
+    if name == "zap":
+        return env(tone(500, 0.12, duty=0.125, slide=1600, vol=0.28), release=0.04)
+    if name == "sparkle":
+        return seq([24, 28, 31, 36, 40], 0.045, duty=0.125, vol=0.3)
+    if name == "done":
+        return seq([31, 36], 0.07, duty=0.25, vol=0.4)
     if name == "pop":
         return env(tone(900, 0.07, "sine", slide=260, vol=0.6), release=0.02)
     if name == "evolve":

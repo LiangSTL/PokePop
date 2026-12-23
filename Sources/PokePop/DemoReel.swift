@@ -65,7 +65,8 @@ import PetCore
     let body = NSPoint(x: 192, y: 60)
     let backdrop = ImageRenderer(content: Backdrop()); backdrop.scale = 1.5
     let wallpaper = ImageRenderer(content: Wallpaper(size: screen)); wallpaper.scale = 2
-    let stage = (backdrop.cgImage!, wallpaper.cgImage!)
+    let plain = ImageRenderer(content: Backdrop(laptop: false)); plain.scale = 1.5
+    let stage = (backdrop.cgImage!, wallpaper.cgImage!, plain.cgImage!)
 
     let start = Date()
     func elapsed() -> Double { Date().timeIntervalSince(start) }
@@ -94,16 +95,59 @@ import PetCore
     func film(_ s: Shot, over d: Double = 0.9) { camera = (elapsed(), elapsed() + d, shotAt(elapsed()), s) }
 
     var clickAt: (Double, CGPoint)?
+    /// A step flies from its line in the terminal to the pet, which then shows what it is doing.
+    var sparks: [(t0: Double, from: CGPoint, label: String, symbol: String, line: Int)] = []
+    var bursts: [(t0: Double, at: CGPoint)] = []
+    /// Just above the pet's head, on the desktop.
+    func head() -> CGPoint { onScreen(NSPoint(x: 192, y: 118)) }
+    func fx(at t: Double) -> Fx {
+        var f = Fx(); f.badgeAt = head()
+        for s in sparks {
+            let d = t - s.t0
+            if d >= 0 && d < 0.9 { f.flash = (s.line, 1 - d / 0.9) }
+            if d >= 0 && d < 0.45 {
+                // An arc over the desktop, with a short trail.
+                for i in 0..<4 {
+                    let k = ease(max(0, d - Double(i) * 0.035) / 0.45)
+                    let to = head()
+                    let p = CGPoint(x: s.from.x + (to.x - s.from.x) * k, y: s.from.y + (to.y - s.from.y) * k - 50 * sin(.pi * k))
+                    f.dots.append((p, CGFloat(14 - i * 3), 1 - Double(i) * 0.22))
+                }
+            }
+            if d >= 0.45 && d < 0.85 { f.rings.append((head(), (d - 0.45) / 0.4)) }
+            if d >= 0.45 && d < 1.65 {
+                let k = d - 0.45
+                f.badge = (s.label, s.symbol, ease(k / 0.25), k > 0.95 ? 1 - (k - 0.95) / 0.25 : 1)
+            }
+        }
+        for b in bursts where t - b.t0 >= 0 && t - b.t0 < 0.8 { f.stars.append((b.at, (t - b.t0) / 0.8)) }
+        return f
+    }
+    /// Where line `i` of the terminal ends, on the desktop.
+    func lineEnd(_ i: Int, _ text: String) -> CGPoint {
+        CGPoint(x: terminalAt.x + 14 + Double(text.count) * 7.9 + 10, y: terminalAt.y + 28 + 14 + Double(i) * 20.5 + 8)
+    }
+    func step(_ tool: String, _ text: String, _ label: String, _ symbol: String) {
+        hook("PreToolUse", ["tool_name": tool]); line(text, .step)
+        sparks.append((elapsed(), lineEnd(terminal.count - 1, text), label, symbol, terminal.count - 1)); cue("zap")
+    }
+    var outroAt = Double.infinity
+    /// The agent a click on a row brought to the front, and when.
+    var front: (Session, Double)?
+    /// Codex's row in the open list, the third of five, in window points: in the live window, whose list scrolls, and as drawn.
+    func codexRow() -> NSPoint { NSPoint(x: 150, y: 275 - drop()) }
+    func codexRowShown() -> NSPoint { NSPoint(x: 150, y: 318 - drop()) }
     func mouse(_ type: NSEvent.EventType, _ p: NSPoint) {
         d.panel.sendEvent(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                              windowNumber: d.panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
     }
     /// Moves the pointer to a point of the window and clicks it there.
-    func click(_ p: NSPoint, after move: Double = 0.6) async {
-        point(to: onScreen(p), over: move)
+    /// `shown` is where the frames draw the same spot, when it differs: a long list scrolls in the window but is drawn whole.
+    func click(_ p: NSPoint, after move: Double = 0.6, shown: NSPoint? = nil) async {
+        point(to: onScreen(shown ?? p), over: move)
         try? await Task.sleep(for: .seconds(move + 0.1))
         m.cardBelow = false // the window lays its card out above the pet, as the frames show it
-        clickAt = (elapsed(), onScreen(p)); cue("click")
+        clickAt = (elapsed(), onScreen(shown ?? p)); cue("click")
         mouse(.leftMouseDown, p); try? await Task.sleep(for: .seconds(0.08)); mouse(.leftMouseUp, p)
         try? await Task.sleep(for: .seconds(0.35))
     }
@@ -142,6 +186,8 @@ import PetCore
                                   text: String(text.prefix(Int((t - textAt) * 48))), textDone: (t - textAt) * 48 >= Double(text.count),
                                   blink: Int(t * 2.5) % 2 == 0,
                                   terminal: terminal, typed: typed, cursorOn: Int(t * 2) % 2 == 0,
+                                  plain: stage.2, outro: ease((t - outroAt) / 1.2),
+                                  front: front.map { ($0.0, min(1, (t - $0.1) / 0.35)) }, fx: fx(at: t),
                                   pointer: pointerAt(t), ring: clickAt.flatMap { t - $0.0 < 0.45 ? ($0.1, (t - $0.0) / 0.45) : nil })
             let r = ImageRenderer(content: scene); r.scale = 1.5
             if let image = r.cgImage {
@@ -156,7 +202,6 @@ import PetCore
         }
     }
 
-    let pet = { Shot(zoom: 1.9, focus: onScreen(NSPoint(x: 190, y: 150))) }
     let card = { (y: CGFloat, zoom: CGFloat) in Shot(zoom: zoom, focus: onScreen(NSPoint(x: 172, y: y))) }
     /// The pet with a card just above it.
     let both = { Shot(zoom: 1.6, focus: onScreen(NSPoint(x: 180, y: 195 - drop() / 2))) }
@@ -171,29 +216,34 @@ import PetCore
     await at(0.9)
     work(until: 2); cue("evolve")
     check(m.evolution?.from.isEgg == true, "the egg hatches")
+    await at(0.9 + PetModel.evolving - 0.3)
+    bursts.append((elapsed() + 0.3, onScreen(NSPoint(x: 192, y: 85)))); cue("sparkle")
     await at(0.9 + PetModel.evolving)
     cue("cry:0172")
     say("Hi! I'm Pichu. I'll keep an eye on your coding agents for you.")
     await at(5.6); await click(body, after: 0.5)
     check(m.evolution == nil, "a click closes the hatching card")
     point(to: offstage, over: 0.6)
-    film(.wide, over: 0.9)
+    // In on the terminal while the task is typed.
+    film(Shot(zoom: 1.5, focus: CGPoint(x: 440, y: 280)), over: 0.9)
 
     // 2. You give Claude Code a task, and Pichu acts it out.
     for c in "Add an offline mode to the trail map" { typed.append(c); cue("type"); try? await Task.sleep(for: .seconds(0.028)) }
     await at(7.7)
     line("> " + typed, .input); typed = ""
     hook("UserPromptSubmit", ["prompt": "Add an offline mode to the trail map"])
-    say("Claude is on it! I'll act out every step.")
-    film(Shot(zoom: 1.3, focus: CGPoint(x: 560, y: 330)), over: 1.0)
-    await at(8.5); hook("PreToolUse", ["tool_name": "Read"]); line("⏺ Read src/map/tiles.ts", .step)
-    await at(9.3); hook("PreToolUse", ["tool_name": "Edit"]); line("⏺ Update src/map/offline.ts", .step)
-    film(pet(), over: 0.8)
-    await at(10.1); hook("PreToolUse", ["tool_name": "Bash"]); line("⏺ Bash npm run test", .step)
+    say("Claude is on it! Watch me copy every step.")
+    // Both the terminal and the pet stay in the picture, so each step can be seen flying across.
+    film(Shot(zoom: 1.45, focus: CGPoint(x: 560, y: 380)), over: 1.0)
+    await at(8.3); step("Read", "⏺ Read src/map/tiles.ts", "Reading", "book.fill")
+    await at(9.0); step("Edit", "⏺ Update src/map/offline.ts", "Editing", "pencil")
+    await at(9.7); step("Bash", "⏺ Bash npm run test", "Testing", "testtube.2")
     for h in ["h1", "h2"] { hook("SubagentStart", ["agent_id": h]) }
-    say("Now it's running the tests!")
     other("demo-2", .codex, "recipe-box", "Write tests for the shopping list export", "Bash")
     other("demo-3", .cursor, "pixel-weather", "Make the forecast cards fit small screens", "Edit")
+    // Agents in the cloud report through the relay, which ends in this same call.
+    m.state.report(.muse, .working, task: "Plan a weekend in Kyoto")
+    m.state.report(.grokbot, .working, task: "Summarize this week's AI news")
 
     // 3. Claude needs a yes, and you give it without leaving what you are doing.
     await at(11.4)
@@ -213,50 +263,73 @@ import PetCore
     terminal.removeLast(); line("  ✓ Allowed", .ok)
     hook("PostToolUse", ["tool_name": "Bash", "tool_input": ["command": command]])
 
-    // 4. The other agents are busy too.
+    // 4. Every agent you use reports to the same Pokémon, on this Mac or in the cloud.
     await at(14.3); film(.wide, over: 0.5)
     // The answered card needs a moment to leave the window before the pet takes clicks again.
     await at(15.0)
     await click(body, after: 0.5)
     if !m.listOpen { print("note   a click on the pet was not taken; clicking again"); await click(body, after: 0.1) }
     check(m.listOpen, "a click opens the session list")
+    check(m.state.ordered.count == 5, "five agents are in the list")
     cue("open")
-    say("Codex and Cursor are busy too. Here's everyone!")
-    film(card(312 - drop(), 1.3), over: 0.6)
-    await at(17.4); await click(body, after: 0.4)
-    if m.listOpen { print("note   a click on the pet was not taken; clicking again"); await click(body, after: 0.1) }
-    check(!m.listOpen, "a second click closes it")
+    say("Claude, Codex, Cursor, Muse, Grok Bot... I keep an eye on all of them!")
+    let listShot = { Shot(zoom: 1.25, focus: onScreen(NSPoint(x: 172, y: 330 - drop()))) }
+    film(listShot(), over: 0.6)
     point(to: offstage, over: 0.6)
 
-    // 5. The task is done.
-    await at(17.8)
+    // 5. They finish one by one, and each row turns green.
+    await at(18.2)
+    m.state.report(.muse, .done, task: nil); cue("done")
+    say("Muse is done! Finished ones turn green, so you know at a glance.")
+    await at(19.0); m.state.apply(["hook_event_name": "Stop", "session_id": "demo-3"]); cue("done")
+    await at(19.7); m.state.apply(["hook_event_name": "Stop", "session_id": "demo-2"]); cue("done")
+    await at(20.4); m.state.report(.grokbot, .done, task: nil); cue("done")
+    await at(21.4)
     for h in ["h1", "h2"] { hook("SubagentStop", ["agent_id": h]) }
     hook("Stop")
-    // Every agent finishes, so the pet faces the camera for what comes next instead of walking about.
-    for id in ["demo-2", "demo-3"] { m.state.apply(["hook_event_name": "Stop", "session_id": id]) }
     line("⏺ Done. Offline mode is ready.", .ok)
     cue("fanfare"); cue("cry:0172")
     say("Everyone's done! Yay!")
-    film(pet(), over: 0.6)
+    try? await Task.sleep(for: .seconds(0.3))
+    check(m.state.ordered.allSatisfy { $0.status == .done }, "every row says Finished")
 
-    // 6. All that work pays off.
-    await at(20.4)
+    // 6. A click on a row takes you to that agent.
+    await at(23.6)
+    say("Click one to jump straight to it.")
+    var opened: Session?
+    m.demoOpen = { s in opened = s; front = (s, elapsed()) }
+    // The rows run from the newest finish down: Claude, Grok Bot, Codex, Cursor, Muse.
+    await click(codexRow(), after: 0.8, shown: codexRowShown())
+    check(opened?.app == .codex, "a click on Codex's row opens Codex")
+    cue("open")
+    film(Shot(zoom: 1.15, focus: CGPoint(x: 470, y: 300)), over: 0.8)
+    try? await Task.sleep(for: .seconds(0.5))
+    say("There's Codex, with the work it just finished.")
+    await at(27.4)
+    await click(body, after: 0.6)
+    if m.listOpen { print("note   a click on the pet was not taken; clicking again"); await click(body, after: 0.1) }
+    check(!m.listOpen, "a click on the pet closes the list")
+    point(to: offstage, over: 0.6)
+
+    // 7. All that work pays off.
+    await at(28.0)
+    front = nil; m.demoOpen = nil
     work(until: 10); cue("levelup")
     check(m.asksToEvolve, "at level 10 it asks before evolving")
     say("All that work paid off. Something is happening...!")
     film(both(), over: 0.6)
-    await at(21.6); await click(NSPoint(x: 64, y: 222 - drop()), after: 0.6)
+    await at(29.2); await click(NSPoint(x: 64, y: 222 - drop()), after: 0.6)
     check(m.evolution != nil && m.stage == 2, "Evolve evolves it")
     cue("evolve")
     point(to: offstage, over: 0.8)
-    await at(22.4 + PetModel.evolving); cue("cry:0025")
+    await at(30.0 + PetModel.evolving); cue("cry:0025")
     say("Pichu evolved into Pikachu!")
-    await at(26.6); await click(body, after: 0.4)
+    await at(34.2); await click(body, after: 0.4)
     check(m.evolution == nil, "a click closes the evolution card")
     point(to: offstage, over: 0.5)
 
-    // 7. Any partner you like, in any dialogue box.
-    await at(27.0)
+    // 8. Any partner you like, in any dialogue box.
+    await at(34.6)
     say("Over 1,000 Pokémon available. Pick your partner!")
     film(Shot(zoom: 1.6, focus: onScreen(NSPoint(x: 190, y: 170))), over: 0.4)
     for f in friends {
@@ -265,7 +338,7 @@ import PetCore
     }
     try? m.choose(pikachu); cue("pop"); cue("cry:0025")
     check(m.companion.name == "Pikachu", "back to Pikachu")
-    await at(30.2)
+    await at(37.8)
     await click(body, after: 0.3)
     say("You can dress up my dialogue box, too!")
     film(card(312 - drop(), 1.3), over: 0.4)
@@ -276,9 +349,12 @@ import PetCore
     await click(body, after: 0.3)
     point(to: offstage, over: 0.5)
     film(.wide, over: 0.9)
-    say("PokePop. 1,000+ Pokémon, one desktop. See you there!")
+    say("See you on your desktop!")
     cue("cry:0025")
-    await at(36.4)
+    // The end card: what it is, and how to get it.
+    await at(43.2)
+    outroAt = elapsed(); cue("fanfare")
+    await at(48.6)
 
     recording = false
     _ = await frames.value
@@ -301,6 +377,49 @@ import PetCore
     exit(failed ? 1 : 0)
 }
 
+/// Sparks, rings, sparkles and the little sign that tells what the pet is doing, drawn over the desktop.
+private struct Fx {
+    var dots: [(CGPoint, CGFloat, Double)] = []
+    var rings: [(CGPoint, Double)] = []
+    var stars: [(CGPoint, Double)] = []
+    /// What the pet is doing: the word, its symbol, how far it has risen, and how much it shows.
+    var badge: (String, String, Double, Double)?
+    var flash: (Int, Double)?
+    var badgeAt = CGPoint.zero
+    static let gold = Color(red: 1, green: 0.84, blue: 0.2)
+
+    @ViewBuilder var view: some View {
+        ForEach(Array(dots.enumerated()), id: \.offset) { _, d in
+            Rectangle().fill(Fx.gold).overlay(Rectangle().stroke(.white, lineWidth: 1.5))
+                .frame(width: d.1, height: d.1).rotationEffect(.degrees(45))
+                .shadow(color: Fx.gold.opacity(0.8), radius: 5).opacity(d.2).position(d.0)
+        }
+        ForEach(Array(rings.enumerated()), id: \.offset) { _, r in
+            Circle().stroke(Fx.gold.opacity(1 - r.1), lineWidth: 4).frame(width: 20 + 90 * r.1, height: 20 + 90 * r.1).position(r.0)
+        }
+        ForEach(Array(stars.enumerated()), id: \.offset) { _, s in
+            ForEach(0..<14, id: \.self) { i in
+                let a = Double(i) / 14 * 2 * .pi + 0.3, r = 24 + 100 * sqrt(s.1) * (i % 2 == 0 ? 1 : 0.65)
+                Rectangle().fill(i % 3 == 0 ? .white : Fx.gold).frame(width: 10, height: 10)
+                    .opacity(1 - s.1 * s.1).position(x: s.0.x + cos(a) * r, y: s.0.y + sin(a) * r - 20 * s.1)
+            }
+        }
+        if let (label, symbol, up, shown) = badge {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 17, weight: .bold))
+                Text(label).font(Dialogue.title(21))
+            }
+            .foregroundStyle(Color(red: 0.12, green: 0.14, blue: 0.2))
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(Capsule().fill(.white))
+            .overlay(Capsule().stroke(Fx.gold, lineWidth: 2.5))
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
+            .scaleEffect(0.6 + 0.4 * up).opacity(shown)
+            .position(badgeAt).offset(y: -34 * up)
+        }
+    }
+}
+
 struct TermLine {
     enum Kind { case prompt, input, step, dim, ok }
     let text: String
@@ -321,6 +440,8 @@ private let frameSize = CGSize(width: 1280, height: 800)
 private let mint = Color(red: 0.70, green: 0.90, blue: 0.77)
 /// The laptop screen, inside the frame.
 private let display = CGRect(x: 200, y: 48, width: 880, height: 550)
+/// The terminal's top-left corner on the desktop, near enough to the pet that one shot holds both.
+private let terminalAt = CGPoint(x: 200, y: 140)
 
 /// The laptop on a mint backdrop, its screen, and the story box under it.
 private struct DemoScene: View {
@@ -339,6 +460,10 @@ private struct DemoScene: View {
     let terminal: [TermLine]
     let typed: String
     let cursorOn: Bool
+    let plain: CGImage
+    let outro: Double
+    let front: (Session, Double)?
+    let fx: Fx
     let pointer: CGPoint?
     let ring: (CGPoint, Double)?
 
@@ -376,20 +501,67 @@ private struct DemoScene: View {
                 .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
                 .offset(x: (frameSize.width - 620) / 2, y: 676)
             }
+            if outro > 0 { endCard }
         }
         .frame(width: frameSize.width, height: frameSize.height, alignment: .topLeading)
         .clipped()
         .environment(\.colorScheme, .light)
     }
 
+    /// The last card: the companion, what PokéPop is, and the one line that installs it.
+    private var endCard: some View {
+        let deep = Color(red: 0.09, green: 0.27, blue: 0.18)
+        // The laptop fades away first, then the card comes in, so the companion is never there twice.
+        let away = min(1, outro * 2), card = max(0, outro * 2 - 1)
+        return ZStack(alignment: .topLeading) {
+            Image(decorative: plain, scale: 1.5).opacity(away)
+            PetView(model: model, frozenAt: time, now: now)
+                .environment(\.dialogueSkin, skin)
+                .scaleEffect(1.5, anchor: .topLeading)
+                .offset(x: 640 - 192 * 1.5, y: 222 - (PetView.size.height - 60) * 1.5)
+                .offset(y: 14 * (1 - card)).opacity(card)
+            VStack(spacing: 0) {
+                Text("PokéPop").font(Dialogue.title(64)).foregroundStyle(deep)
+                Text("A Pokémon on your desktop that keeps an eye on your coding agents.")
+                    .font(.system(size: 21, weight: .medium)).foregroundStyle(deep.opacity(0.72))
+                    .padding(.top, 10)
+                HStack(spacing: 12) {
+                    Text("$").foregroundStyle(.white.opacity(0.45))
+                    Text(verbatim: "curl -fsSL https://github.com/LiangSTL/PokePop/raw/main/install.sh | sh")
+                        .foregroundStyle(.white)
+                }
+                .font(.system(size: 16, weight: .medium, design: .monospaced))
+                .padding(.horizontal, 22).padding(.vertical, 16)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.11, green: 0.12, blue: 0.14)))
+                .shadow(color: deep.opacity(0.25), radius: 14, y: 6)
+                .padding(.top, 34)
+                HStack(spacing: 10) {
+                    Text("Get it on GitHub").font(Dialogue.title(22)).foregroundStyle(.white)
+                        .padding(.horizontal, 22).padding(.vertical, 11)
+                        .background(Capsule().fill(deep))
+                    Text(verbatim: "github.com/LiangSTL/PokePop").font(Dialogue.title(22)).foregroundStyle(deep)
+                        .padding(.leading, 6)
+                }
+                .padding(.top, 28)
+            }
+            .frame(width: frameSize.width)
+            .offset(y: 330 + 16 * (1 - card)).opacity(card)
+        }
+        .frame(width: frameSize.width, height: frameSize.height, alignment: .topLeading)
+    }
+
     private var world: some View {
         ZStack(alignment: .topLeading) {
             Image(decorative: wallpaper, scale: 2)
             menuBar
-            Terminal(lines: terminal, typed: typed, cursorOn: cursorOn).offset(x: 34, y: 52)
+            Terminal(lines: terminal, typed: typed, cursorOn: cursorOn, flash: fx.flash).offset(x: terminalAt.x, y: terminalAt.y)
+            if let (s, k) = front {
+                AgentWindow(session: s).opacity(k).scaleEffect(0.94 + 0.06 * k).offset(x: 150, y: 96 + 12 * (1 - k))
+            }
             PetView(model: model, frozenAt: time, now: now)
                 .environment(\.dialogueSkin, skin)
                 .offset(x: window.x, y: window.y)
+            fx.view
             if let (p, k) = ring {
                 Circle().stroke(.white.opacity(0.95 * (1 - k)), lineWidth: 2.5)
                     .frame(width: 12 + 26 * k, height: 12 + 26 * k).position(p)
@@ -408,7 +580,7 @@ private struct DemoScene: View {
     private var menuBar: some View {
         HStack(spacing: 18) {
             Image(systemName: "apple.logo").font(.system(size: 14))
-            Text("Terminal").font(.system(size: 13, weight: .bold))
+            Text(front?.0.app.name ?? "Terminal").font(.system(size: 13, weight: .bold))
             ForEach(["Shell", "Edit", "View", "Window", "Help"], id: \.self) { Text($0).font(.system(size: 13)) }
             Spacer()
             Image(nsImage: StatusMenu.ball).renderingMode(.template).interpolation(.none)
@@ -427,6 +599,7 @@ private struct Terminal: View {
     let lines: [TermLine]
     let typed: String
     let cursorOn: Bool
+    var flash: (Int, Double)?
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
@@ -440,8 +613,11 @@ private struct Terminal: View {
             }
             .padding(.horizontal, 11).frame(height: 28).background(Color(white: 0.93))
             VStack(alignment: .leading, spacing: 5) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                    Text(l.text).foregroundStyle(color(l.kind)).fontWeight(l.kind == .input ? .semibold : .regular)
+                ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                    let lit = flash.flatMap { $0.0 == i ? $0.1 : nil } ?? 0
+                    Text(l.text).foregroundStyle(lit > 0 ? Color(red: 1, green: 0.86, blue: 0.3) : color(l.kind))
+                        .fontWeight(l.kind == .input ? .semibold : .regular)
+                        .background(Color(red: 1, green: 0.84, blue: 0.2).opacity(0.22 * lit).padding(-3))
                 }
                 if lines.count == 1 {
                     HStack(spacing: 0) {
@@ -470,8 +646,53 @@ private struct Terminal: View {
     }
 }
 
+/// The agent's own window, brought forward by a click on its row. The text is made up.
+private struct AgentWindow: View {
+    let session: Session
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                HStack(spacing: 7) {
+                    ForEach([Color(red: 1, green: 0.37, blue: 0.34), Color(red: 1, green: 0.74, blue: 0.18), Color(red: 0.16, green: 0.79, blue: 0.25)], id: \.self) {
+                        Circle().fill($0).frame(width: 11, height: 11)
+                    }
+                    Spacer()
+                }
+                HStack(spacing: 6) {
+                    AgentIcon(app: session.app)
+                    Text("\(session.app.name) — \(session.project)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(white: 0.3))
+                }
+            }
+            .padding(.horizontal, 11).frame(height: 30).background(Color(white: 0.95))
+            VStack(alignment: .leading, spacing: 12) {
+                Text(session.task ?? "")
+                    .font(.system(size: 13)).padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Color(white: 0.92), in: RoundedRectangle(cornerRadius: 12))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                HStack(alignment: .top, spacing: 8) {
+                    AgentIcon(app: session.app)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Added 12 tests for the shopping list export, including empty lists and quantities over 99.")
+                            .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                        Label("12 passed", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(StatusBadge.finished)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.white)
+        }
+        .frame(width: 430, height: 250)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .shadow(color: .black.opacity(0.28), radius: 16, y: 8)
+        .environment(\.colorScheme, .light)
+    }
+}
+
 /// Mint green with white pixel Poké Balls around the laptop, and the laptop itself.
 private struct Backdrop: View {
+    var laptop = true
     var body: some View {
         ZStack(alignment: .topLeading) {
             LinearGradient(colors: [Color(red: 0.78, green: 0.93, blue: 0.83), Color(red: 0.66, green: 0.88, blue: 0.74)], startPoint: .top, endPoint: .bottom)
@@ -493,6 +714,7 @@ private struct Backdrop: View {
                 }
             }
             // The laptop: lid, screen, camera, and base.
+            if laptop {
             let lid = display.insetBy(dx: -16, dy: -16)
             RoundedRectangle(cornerRadius: 24).fill(Color(red: 0.11, green: 0.12, blue: 0.14))
                 .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(red: 0.55, green: 0.58, blue: 0.64), lineWidth: 2.5))
@@ -505,6 +727,7 @@ private struct Backdrop: View {
                 .shadow(color: .black.opacity(0.45), radius: 16, y: 10)
             UnevenRoundedRectangle(bottomLeadingRadius: 6, bottomTrailingRadius: 6)
                 .fill(Color(white: 0.52)).frame(width: 150, height: 6).offset(x: display.midX - 75, y: base.minY)
+            }
         }
         .frame(width: frameSize.width, height: frameSize.height, alignment: .topLeading)
     }
