@@ -65,8 +65,10 @@ enum Relay {
         // ChatGPT adds custom MCP servers as plugins, on the web only, and picks plugins per message.
         case .chatgpt: """
             In a web browser, open chatgpt.com/plugins, choose + (Add), then Add custom MCP server. \
-            Name it PokéPop, paste the link under Connection, choose no authentication, tick "I understand and want to continue", \
-            choose Create as a plugin, then install it. It stays installed for every chat, but ChatGPT only uses a plugin when it decides to, \
+            Name it PokéPop (Create stays grey until it has a name) and paste the link under Connection. \
+            Authentication starts as OAuth, which PokéPop does not use: click the OAuth box itself and switch it to no authentication. \
+            Until then ChatGPT says it "couldn't discover OAuth settings"; leave the OAuth settings empty. \
+            Tick "I understand and want to continue", choose Create as a plugin, then install it. It stays installed for every chat, but ChatGPT only uses a plugin when it decides to, \
             so also open Settings, then Personalization, and add the instructions below to Custom instructions. \
             When ChatGPT asks to use PokéPop, allow it. If a chat still does not report, type @PokéPop in it. \
             If there is no Add custom MCP server, the ChatGPT plan or the workspace's admin does not allow custom servers.
