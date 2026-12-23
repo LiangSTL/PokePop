@@ -16,9 +16,11 @@ struct CreatureView: View {
         if let t = tops[who.id] { return t }
         let art = SpriteArt.load(who)
         var top: CGFloat = 0
-        for mood in who.isEgg ? [Mood.idle] : [.idle, .approval, .celebrating, .working(.running), .question] {
-            for t in stride(from: 0.0, to: 1.6, by: 0.2) {
-                if let f = art.frame(SpriteMotion(mood, elapsed: t), expression: mood.localArt.portrait) { top = max(top, lift - f.dy + f.height) }
+        for mood in who.isEgg ? [Mood.idle] : [.idle, .approval, .celebrating, .working(.running), .question, .done] {
+            // Every routine of the mood, so a hop late in the loop is not cut off.
+            for t in stride(from: 0.0, to: who.isEgg ? 1.6 : SpriteMotion.period(mood), by: 0.1) {
+                let motion = SpriteMotion(mood, elapsed: t, lively: !who.isEgg)
+                if let f = art.frame(motion, expression: mood.localArt.portrait) { top = max(top, lift - f.dy + f.height) }
             }
         }
         let result = top == 0 ? height : min(height, top)
@@ -50,7 +52,7 @@ struct CreatureView: View {
 
     var body: some View {
         // An egg only rocks gently; the jumping animations would lift it off the ground.
-        let motion = SpriteMotion(who.isEgg ? .idle : mood, elapsed: time, still: still)
+        let motion = SpriteMotion(who.isEgg ? .idle : mood, elapsed: time, still: still, lively: !who.isEgg)
         let art = SpriteArt.load(who)
         ZStack(alignment: .bottom) {
             if let frame = art.frame(motion, expression: mood.localArt.portrait) {

@@ -73,30 +73,82 @@ final class SpriteTests: XCTestCase {
             XCTAssertEqual(start.facing, .right)
             XCTAssertEqual(start.x, 0)
             XCTAssertEqual(start.actions.first, "Walk")
-            let pause = SpriteMotion(mood, elapsed: 1.4)
-            XCTAssertEqual(pause.actions.first, "Nod")
-            XCTAssertEqual(pause.facing, .front)
+            let pause = SpriteMotion(mood, elapsed: activity == .thinking ? 1.6 : 1.0)
+            XCTAssertEqual(pause.actions.first, "Idle")
+            XCTAssertEqual(pause.facing, .downRight, "it glances aside, still turned towards the person")
+            XCTAssertEqual(pause.time, 0, "and holds still while it looks")
             XCTAssertGreaterThan(pause.x, 0)
-            XCTAssertEqual(SpriteMotion(mood, elapsed: 3).facing, .left)
+            XCTAssertEqual(SpriteMotion(mood, elapsed: activity == .thinking ? 3.5 : 2.0).facing, .left)
             XCTAssertEqual(SpriteMotion(mood, elapsed: 3, still: true).x, 0)
         }
         XCTAssertEqual(SpriteMotion(.working(.running), elapsed: 1.4).actions.first, "Walk")
         XCTAssertEqual(SpriteMotion(.working(.editing), elapsed: 2).actions.prefix(2), ["Attack", "QuickStrike"])
-        XCTAssertEqual(Mood.approval.localArt.actions, ["Hop", "Shock"])
-        XCTAssertEqual(Mood.asleep.localArt.actions.first, "Sleep")
-        XCTAssertEqual(Mood.failed.localArt.actions.first, "Hurt")
+        XCTAssertEqual(SpriteMotion(.approval, elapsed: 0).actions, ["Hop"])
+        XCTAssertEqual(SpriteMotion(.asleep, elapsed: 25).actions.first, "Sleep")
+        XCTAssertEqual(SpriteMotion(.failed, elapsed: 0).actions.first, "Hurt")
+        let egg = SpriteMotion(.idle, elapsed: 20, lively: false)
+        XCTAssertEqual(egg.x, 0)
+        XCTAssertEqual(egg.facing, .front)
+        XCTAssertEqual(egg.time, 20)
+    }
+
+    private let moods: [Mood] = [.idle, .working(.thinking), .working(.editing), .working(.running), .working(.searching),
+                                 .approval, .question, .failed, .celebrating, .done, .asleep]
+
+    func testEveryMoodMixesMovesAndWalksSmoothly() {
+        for m in moods {
+            let period = SpriteMotion.period(m)
+            XCTAssertGreaterThan(period, 1, "\(m)")
+            XCTAssertTrue(Choreography.beats(m).allSatisfy { $0.seconds > 0 && !$0.actions.isEmpty }, "\(m)")
+            var last = SpriteMotion(m, elapsed: 0).x
+            XCTAssertEqual(last, 0, "\(m) starts where it stands")
+            for t in stride(from: 0.05, through: period * 2, by: 0.05) {
+                let x = SpriteMotion(m, elapsed: t).x
+                XCTAssertLessThanOrEqual(abs(x - last), 4, "\(m) jumps at \(t)")
+                last = x
+            }
+            for routine in Choreography.routines(m) { XCTAssertEqual(routine.last { $0.to != nil }?.to ?? 0, 0, "\(m) ends each routine where it began") }
+        }
+        // The moods someone watches for a while change what they do.
+        for m in [Mood.idle, .working(.thinking), .done] {
+            let moves = Set(Choreography.beats(m).map { "\($0.actions.first!)-\($0.facing)" })
+            XCTAssertGreaterThanOrEqual(moves.count, 3, "\(m)")
+        }
+    }
+
+    func testTheKindOfMovementTellsTheState() {
+        let bounces = ["Hop", "Shock", "Pose", "Appeal"]
+        for m in [Mood.working(.thinking), .working(.searching), .working(.running), .working(.editing)] {
+            for beat in Choreography.beats(m) { XCTAssertFalse(bounces.contains(beat.actions[0]), "busy \(m) bounces with \(beat.actions)") }
+        }
+        for m in [Mood.approval, .question] {
+            XCTAssertTrue(Choreography.beats(m).allSatisfy { $0.facing == .front && $0.to == nil }, "\(m) stays facing the person")
+            XCTAssertTrue(Choreography.beats(m).contains { $0.actions[0] == "Hop" }, "\(m) bounces to ask")
+        }
+        let hopping = { (m: Mood) in
+            Choreography.beats(m).filter { $0.actions[0] == "Hop" }.reduce(0) { $0 + $1.seconds } / SpriteMotion.period(m)
+        }
+        XCTAssertGreaterThan(hopping(.approval), hopping(.question) * 2, "an approval is the loudest")
+    }
+
+    func testWaitingForAnAnswerDoesNotNod() {
+        for t in stride(from: 0.0, to: SpriteMotion.period(.question), by: 0.1) {
+            XCTAssertFalse(SpriteMotion(.question, elapsed: t).actions.contains("Nod"), "at \(t)")
+            XCTAssertEqual(SpriteMotion(.question, elapsed: t).x, 0)
+        }
     }
 
     func testThePokemonFacesThePersonAndWalksForwards() {
-        // LookUp is drawn from behind in SpriteCollab.
-        let moods: [Mood] = [.idle, .working(.thinking), .working(.editing), .working(.running), .working(.searching),
-                             .approval, .question, .failed, .celebrating, .done, .asleep]
+        // LookUp, Sit, Rotate and Twirl show its back in SpriteCollab.
+        XCTAssertTrue(Choreography.unseen.isSuperset(of: ["LookUp", "Sit", "Rotate", "Twirl"]))
         for m in moods {
-            XCTAssertFalse(m.localArt.actions.contains("LookUp"), "\(m)")
-            for t in stride(from: 0.0, to: 12, by: 0.25) { XCTAssertFalse(SpriteMotion(m, elapsed: t).actions.contains("LookUp"), "\(m) at \(t)") }
+            XCTAssertTrue(Choreography.unseen.isDisjoint(with: m.localArt.actions), "\(m)")
+            for beat in Choreography.beats(m) { XCTAssertTrue(Choreography.unseen.isDisjoint(with: beat.actions), "\(m) uses \(beat.actions)") }
         }
         // Row 2 of a sheet faces right and row 6 faces left.
         XCTAssertEqual(SpriteMotion.Facing.right.rawValue, 2)
         XCTAssertEqual(SpriteMotion.Facing.left.rawValue, 6)
+        XCTAssertEqual(SpriteMotion.Facing.downRight.rawValue, 1)
+        XCTAssertEqual(SpriteMotion.Facing.downLeft.rawValue, 7)
     }
 }

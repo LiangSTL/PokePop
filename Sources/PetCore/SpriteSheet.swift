@@ -60,59 +60,138 @@ extension Mood {
     public var localArt: (actions: [String], portrait: String) {
         switch self {
         case .idle: return (["Idle"], "Normal")
-        case .working(.thinking): return (["Nod", "Idle"], "Worried")
+        case .working(.thinking): return (["Idle"], "Worried")
         case .working(.editing): return (["Attack", "QuickStrike", "Strike"], "Determined")
         case .working(.running): return (["Walk"], "Determined")
         case .working(.searching): return (["Walk", "Idle"], "Inspired")
-        case .approval: return (["Hop", "Shock"], "Surprised")
+        case .approval: return (["Hop"], "Surprised")
         // Not LookUp: SpriteCollab draws it from behind, so the Pokémon would turn its back on the person.
-        case .question: return (["Nod", "Idle"], "Stunned")
+        case .question: return (["Idle"], "Stunned")
         case .failed: return (["Hurt", "Pain"], "Pain")
-        case .celebrating: return (["Hop", "Pose", "Twirl"], "Joyous")
-        case .done: return (["Pose", "Nod", "Idle"], "Happy")
-        case .asleep: return (["Sleep", "Sit"], "Sigh")
+        case .celebrating: return (["Hop", "Pose"], "Joyous")
+        case .done: return (["Pose", "Idle"], "Happy")
+        case .asleep: return (["Sleep"], "Sigh")
         }
     }
 }
 
-/// Position and animation clock are local to a mood, so short tool calls start at frame zero.
+/// One step of a routine: an animation, which way it faces, for how long, and where it walks.
+struct Beat {
+    var actions: [String]
+    var facing: SpriteMotion.Facing
+    var seconds: Double
+    /// A walk goes from `from` to `to`; any other step stays where the last walk ended.
+    var from: Double? = nil, to: Double? = nil
+    /// How fast the animation plays.
+    var speed = 1.0
+
+    /// Turned aside, it holds the first frame: some idles hop, and from an angle a hop can look like lying down.
+    static func stand(_ seconds: Double, _ facing: SpriteMotion.Facing = .front, speed: Double = 1) -> Beat {
+        Beat(actions: ["Idle"], facing: facing, seconds: seconds, speed: facing == .front ? speed : 0)
+    }
+    static func act(_ actions: [String], _ seconds: Double, _ facing: SpriteMotion.Facing = .front, speed: Double = 1) -> Beat {
+        Beat(actions: actions, facing: facing, seconds: seconds, speed: speed)
+    }
+    /// Walks at `pace` pixels a second, facing the way it goes.
+    static func walk(_ from: Double, _ to: Double, pace: Double, speed: Double = 1) -> Beat {
+        Beat(actions: ["Walk", "Idle"], facing: to > from ? .right : .left, seconds: abs(to - from) / pace, from: from, to: to, speed: speed)
+    }
+}
+
+/// What a Pokémon does in each mood: a few short routines played in turn, each starting and ending where it stands.
+///
+/// The kind of movement tells the state at a glance, and variety stays inside it:
+/// - busy (thinking, searching, running, editing): it moves about, glancing aside, and never bounces at the person;
+/// - needs the person: it faces them and bounces, constantly for an approval and now and then for an answer;
+/// - finished: a happy pose, then it relaxes;
+/// - nothing to report (idle): anything goes, because there is nothing to tell.
+enum Choreography {
+    /// SpriteCollab draws these from behind, or spinning through a back view, or as a flash with no Pokémon.
+    static let unseen: Set<String> = ["LookUp", "Sit", "Rotate", "Twirl", "Shock"]
+
+    static func routines(_ mood: Mood) -> [[Beat]] {
+        typealias B = Beat
+        switch mood {
+        case .idle:
+            let glance: [B] = [.stand(4), .stand(1.6, .downRight), .stand(2.4), .stand(1.6, .downLeft)]
+            let stroll: [B] = [.stand(2.5), .walk(0, 36, pace: 24), .stand(2, .downRight), .walk(36, -20, pace: 24),
+                               .stand(1.5, .downLeft), .walk(-20, 0, pace: 24), .stand(1)]
+            let stretch: [B] = [.stand(3), .act(["DeepBreath", "Idle"], 2.06), .stand(2.5)]
+            let snack: [B] = [.stand(2.5), .act(["Eat", "Idle"], 1.41), .stand(2)]
+            return [glance, stroll, glance, stretch, stroll, snack]
+        case .working(.thinking):
+            let wide: [B] = [.walk(0, 28, pace: 22, speed: 0.7), .stand(1.4, .downRight), .walk(28, -28, pace: 22, speed: 0.7),
+                             .stand(1.4, .downLeft), .walk(-28, 0, pace: 22, speed: 0.7)]
+            let short: [B] = [.walk(0, -16, pace: 22, speed: 0.7), .stand(1.8, .downLeft), .walk(-16, 16, pace: 22, speed: 0.7),
+                              .stand(1.2, .downRight), .walk(16, 0, pace: 22, speed: 0.7)]
+            return [wide, short]
+        case .working(.searching):
+            let sweep: [B] = [.walk(0, 44, pace: 55), .stand(0.9, .downRight), .walk(44, -44, pace: 55),
+                              .stand(0.9, .downLeft), .walk(-44, 0, pace: 55)]
+            let peek: [B] = [.walk(0, -30, pace: 55), .stand(0.6, .downLeft), .walk(-30, 30, pace: 55),
+                             .stand(0.6, .downRight), .walk(30, 0, pace: 55)]
+            return [sweep, peek]
+        case .working(.running):
+            let dash: [B] = [.walk(0, 44, pace: 55), .walk(44, -44, pace: 55), .walk(-44, 0, pace: 55)]
+            let jog: [B] = [.walk(0, -24, pace: 40), .walk(-24, 24, pace: 40), .walk(24, 0, pace: 40)]
+            return [dash, dash, jog]
+        case .working(.editing):
+            let tap = ["Attack", "QuickStrike", "Strike"]
+            return [[.act(tap, 3, .left, speed: 0.45)],
+                    [.stand(0.8, .downLeft), .act(tap, 2.4, .right, speed: 0.45), .stand(0.6, .downRight)]]
+        case .approval:
+            return [[.act(["Hop"], 1.8, speed: 0.45)]]
+        case .question:
+            // Waiting for an answer: facing the person, still, with a light bounce now and then. No nodding.
+            return [[.stand(3), .act(["Hop", "Idle"], 1, speed: 0.8)]]
+        case .done:
+            return [[.act(["Pose", "Hop", "Idle"], 1.48, speed: 0.5), .stand(3), .stand(1.4, .downRight), .stand(2)],
+                    [.act(["Appeal", "Pose", "Hop", "Idle"], 1.5, speed: 0.6), .stand(3), .stand(1.4, .downLeft), .stand(2)]]
+        case .celebrating:
+            return [[.act(["Hop"], 1.6, speed: 0.7), .act(["Pose", "Hop"], 1.06, speed: 0.7),
+                     .act(["Hop"], 1.15, speed: 0.7), .act(["Appeal", "Pose", "Hop"], 1.5, speed: 0.7)]]
+        case .failed:
+            return [[.act(["Hurt", "Pain"], 1.6, speed: 0.25), .stand(2, .downLeft, speed: 0.6), .stand(1.4, speed: 0.6)]]
+        case .asleep:
+            return [[.act(["Sleep"], 10)]]
+        }
+    }
+
+    static func beats(_ mood: Mood) -> [Beat] { routines(mood).flatMap { $0 } }
+}
+
+/// Position and animation clock are local to each step, so a move starts at its first frame.
 public struct SpriteMotion {
     /// SpriteCollab rows run counterclockwise from the front: down, down-right, right, up-right, up, up-left, left, down-left.
-    public enum Facing: Int { case front = 0, right = 2, left = 6 }
+    public enum Facing: Int { case front = 0, downRight = 1, right = 2, left = 6, downLeft = 7 }
     public var facing = Facing.front
     public var x = 0.0
     public var time: Double
     public var actions: [String]
 
-    public init(_ mood: Mood, elapsed: Double, still: Bool = false) {
+    /// How long a mood takes before its routines repeat.
+    public static func period(_ mood: Mood) -> Double { Choreography.beats(mood).reduce(0) { $0 + $1.seconds } }
+
+    /// `lively: false` plays the mood's first move on the spot, for an egg.
+    public init(_ mood: Mood, elapsed: Double, still: Bool = false, lively: Bool = true) {
         let t = still || !elapsed.isFinite ? 0 : max(0, elapsed)
-        time = t
         actions = mood.localArt.actions
-        switch mood {
-        case .working(let activity) where activity != .editing:
-            let walk = activity == .thinking ? 2.4 : 1.6
-            let pause = activity == .running ? 0.0 : activity == .thinking ? 1.5 : 0.9
-            let leg = walk + pause
-            let phase = (t + walk / 2).truncatingRemainder(dividingBy: 2 * leg)
-            let step = phase.truncatingRemainder(dividingBy: leg)
-            let sign = phase < leg ? 1.0 : -1.0
-            x = (sign * (min(step / walk, 1) * 2 - 1) * (activity == .thinking ? 28 : 44)).rounded()
-            if step < walk {
-                facing = sign > 0 ? .right : .left
-                actions = ["Walk", "Idle"]
-                time = t * (activity == .thinking ? 0.7 : 1)
-            } else {
-                time = step - walk
-                actions = ["Nod", "Idle"]
+        time = t
+        guard lively else { return }
+        let beats = Choreography.beats(mood)
+        var local = t.truncatingRemainder(dividingBy: Self.period(mood)), here = 0.0
+        for (i, beat) in beats.enumerated() {
+            if local >= beat.seconds && i < beats.count - 1 {
+                local -= beat.seconds
+                here = beat.to ?? here
+                continue
             }
-        case .working(.editing):
-            facing = .left
-            time = t * 0.45
-        case .approval, .celebrating:
-            time = t * (mood == .approval ? 0.45 : 0.7)
-        case .failed:
-            time = t * 0.25
-        default: break
+            actions = beat.actions
+            facing = beat.facing
+            time = min(local, beat.seconds) * beat.speed
+            if let from = beat.from, let to = beat.to { here = from + (to - from) * min(local / beat.seconds, 1) }
+            x = here.rounded()
+            return
         }
     }
 }
